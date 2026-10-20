@@ -1,0 +1,370 @@
+const $ = (id) => document.getElementById(id);
+const state = { competition: 'PL', competitions: [], teams: [], matches: [], standings: null, topScorers: [], filter: 'ALL', topPlayerFilter: 'ASSISTS', apiTokenConfigured: false };
+
+function esc(value) { return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+function dateLabel(iso) { if (!iso) return 'TBD'; const d = new Date(iso); return Number.isNaN(d.getTime()) ? 'TBD' : d.toLocaleDateString(undefined, {month:'short',day:'numeric'}); }
+function timeLabel(iso) { if (!iso) return ''; const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}); }
+function teamName(team) { return team?.shortName || team?.name || 'Unknown team'; }
+function notice(message, type='') { const el = $('notice'); if (!el) return; el.textContent = message; el.className = `notice ${type}`; el.hidden = !message; }
+function renderLocalResults() {
+  state.teams = []; state.matches = []; state.standings = null; state.topScorers = [];
+  $('teamCount').textContent = '0';
+  $('matchCount').textContent = '0';
+  $('seasonLabel').textContent = 'Setup';
+  $('homeTeam').innerHTML = '<option value="">API token required</option>';
+  $('awayTeam').innerHTML = '<option value="">API token required</option>';
+  $('fixturesList').innerHTML = '<div class="empty-state">Add your football-data.org token to unlock live fixtures and league data.</div>';
+  $('standingsContent').innerHTML = '<div class="empty-state">Standings will appear after the API token is configured.</div>';
+  $('teamRatings').innerHTML = '<div class="empty-state">Team ratings appear when match data is available.</div>';
+  $('playersContent').innerHTML = '<p class="muted">Choose a club after the API is connected.</p>';
+  $('h2hResult').innerHTML = '<p class="muted">Head-to-head data will appear after the API is available.</p>';
+  $('predictionResult').hidden = true;
+  $('evaluationMatrix').hidden = true;
+  $('matrixBody').innerHTML = '<tr><td colspan="4">No analysis available yet.</td></tr>';
+  const cells = document.querySelectorAll('.heat-cell');
+  cells.forEach(cell => cell.classList.remove('warm', 'cool', 'neutral'));
+}
+async function api(path) {
+  const response = await fetch(path);
+  let data = {};
+  try { data = await response.json(); } catch {}
+  if (!response.ok) throw new Error(data.message || data.error || `Request failed (${response.status})`);
+  return data;
+}
+function setApiStatus(ok, text, sub='') {
+  const dot = $('apiDot');
+  const status = $('apiStatus');
+  const subStatus = $('apiSubStatus');
+  if (dot) dot.className = `dot ${ok === true ? 'good' : ok === false ? 'bad' : ''}`;
+  if (status) status.textContent = text;
+  if (subStatus) subStatus.textContent = sub;
+}
+async function init() {
+  try {
+    const data = await api('/api/competitions');
+    state.competitions = data.competitions || [];
+    state.apiTokenConfigured = data.apiTokenConfigured;
+    $('competitionSelect').innerHTML = state.competitions.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('');
+    $('competitionSelect').value = state.competition;
+    if (state.apiTokenConfigured) setApiStatus(null, 'API configured', 'Checking competition access');
+    else {
+      setApiStatus(false, 'API token needed', 'Finish the setup in .env');
+      notice('Predi is running, but live data needs an API token. Follow README.md: copy .env.example to .env, add your football-data.org token, and restart the server.', 'error');
+      $('fixturesList').innerHTML = '<div class="empty-state">Add your API token to load real fixtures and teams. Predi will not invent live match data.</div>';
+      $('standingsContent').innerHTML = '<div class="empty-state">Standings will appear after the API token is configured.</div>';
+    }
+    await loadCompetition();
+  } catch (err) {
+    setApiStatus(false, 'Server unavailable', 'Start Predi with npm start');
+    notice(`Could not connect to Predi's backend: ${err.message}. Make sure you started the server and opened http://localhost:3000.`, 'error');
+  }
+}
+async function loadCompetition() {
+  state.competition = $('competitionSelect').value;
+  state.teams = []; state.matches = []; state.standings = null; state.topScorers = [];
+  $('predictionResult').hidden = true;
+  $('teamCount').textContent = '—'; $('matchCount').textContent = '—'; $('seasonLabel').textContent = '—';
+  if (!state.apiTokenConfigured) { renderLocalResults(); return; }
+  $('homeTeam').innerHTML = '<option>Loading teams…</option>';
+  $('awayTeam').innerHTML = '<option>Loading teams…</option>';
+  $('fixturesList').innerHTML = '<div class="skeleton">Loading competition matches…</div>';
+  $('standingsContent').innerHTML = '<div class="skeleton">Loading standings…</div>';
+  try {
+    const [teamData, matchData, tableData, scorersData] = await Promise.all([
+      api(`/api/competitions/${state.competition}/teams`),
+      api(`/api/competitions/${state.competition}/matches`),
+      api(`/api/competitions/${state.competition}/standings`).catch(() => null),
+      api(`/api/competitions/${state.competition}/scorers`).catch(() => ({ scorers: [] }))
+    ]);
+    state.teams = teamData.teams || [];
+    state.matches = matchData.matches || [];
+    state.standings = tableData;
+    state.topScorers = scorersData.scorers || [];
+    const comp = state.competitions.find(c => c.code === state.competition);
+    $('teamCount').textContent = state.teams.length || '—';
+    $('matchCount').textContent = state.matches.length;
+    const season = teamData.season;
+    $('seasonLabel').textContent = season?.startDate ? `${new Date(season.startDate).getFullYear()}/${String(new Date(season.endDate).getFullYear()).slice(-2)}` : 'Current';
+    setApiStatus(true, 'Live data connected', comp?.name || 'football-data.org');
+    notice('', '');
+    fillTeamSelects(); renderFixtures(); renderStandings(); renderTopScorers(); renderTeamRatings(); renderPlayers();
+    if (!state.teams.length) notice('The API returned no teams for this competition. Your plan may not include this competition, or the current season data may not be available.', 'error');
+  } catch (err) {
+    setApiStatus(false, 'Data unavailable', 'Check token and plan');
+    notice(`${err.message} If the token is valid, check whether your football-data.org plan includes ${state.competitions.find(c=>c.code===state.competition)?.name || state.competition}.`, 'error');
+    $('homeTeam').innerHTML = '<option value="">Teams unavailable</option>';
+    $('awayTeam').innerHTML = '<option value="">Teams unavailable</option>';
+    $('fixturesList').innerHTML = '<div class="empty-state">No live fixtures loaded. Fix the API setup, then use Refresh.</div>';
+    $('standingsContent').innerHTML = '<div class="empty-state">Standings are not available.</div>';
+  }
+}
+function fillSelect(id, teams, selectedId) {
+  const el = $(id); const old = selectedId || el.value;
+  el.innerHTML = teams.map(t => `<option value="${esc(t.id)}">${esc(teamName(t))}</option>`).join('');
+  if (teams.some(t => String(t.id) === String(old))) el.value = old;
+}
+function fillTeamSelects() {
+  const old = {home:$('homeTeam').value, away:$('awayTeam').value, h2ha:$('h2hTeamA').value, h2hb:$('h2hTeamB').value, player:$('playerTeam').value};
+  ['homeTeam','awayTeam','h2hTeamA','h2hTeamB','playerTeam'].forEach(id => fillSelect(id, state.teams, ({homeTeam:old.home,awayTeam:old.away,h2hTeamA:old.h2ha,h2hTeamB:old.h2hb,playerTeam:old.player})[id]));
+  if (state.teams.length > 1) {
+    if ($('homeTeam').value === $('awayTeam').value) $('awayTeam').selectedIndex = 1;
+    if ($('h2hTeamA').value === $('h2hTeamB').value) $('h2hTeamB').selectedIndex = 1;
+  }
+}
+function crest(team, cls='team-crest') { return team?.crest ? `<img class="${cls}" src="${esc(team.crest)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''; }
+function renderFixtures() {
+  const list = state.matches.filter(m => state.filter === 'ALL' || (state.filter === 'FINISHED' ? m.status === 'FINISHED' : ['SCHEDULED','TIMED'].includes(m.status)));
+  const sorted = [...list].sort((a,b) => {
+    const af = a.status === 'FINISHED', bf = b.status === 'FINISHED';
+    if (state.filter === 'ALL' && af !== bf) return af ? 1 : -1;
+    return state.filter === 'FINISHED' ? new Date(b.utcDate)-new Date(a.utcDate) : new Date(a.utcDate)-new Date(b.utcDate);
+  }).slice(0, 12);
+  if (!sorted.length) { $('fixturesList').innerHTML = '<div class="empty-state">No matches found for this filter in the available API data.</div>'; return; }
+  $('fixturesList').innerHTML = sorted.map(m => {
+    const finished = m.status === 'FINISHED';
+    const homeScore = m.score?.fullTime?.home, awayScore = m.score?.fullTime?.away;
+    const score = finished && Number.isFinite(homeScore) && Number.isFinite(awayScore) ? `${homeScore} – ${awayScore}` : timeLabel(m.utcDate);
+    const status = finished ? 'FULL TIME' : ['IN_PLAY','PAUSED'].includes(m.status) ? 'LIVE' : m.status === 'POSTPONED' ? 'POSTPONED' : 'UPCOMING';
+    return `<article class="fixture-card"><div class="fixture-date"><b>${esc(dateLabel(m.utcDate))}</b>${esc(m.matchday ? `Round ${m.matchday}` : '')}</div><div class="fixture-teams"><div class="fixture-team">${crest(m.homeTeam)}<span>${esc(teamName(m.homeTeam))}</span></div><div class="fixture-team">${crest(m.awayTeam)}<span>${esc(teamName(m.awayTeam))}</span></div></div><div class="fixture-score">${esc(score)}<small><span class="status-tag">${esc(status)}</span></small></div></article>`;
+  }).join('');
+}
+function getRecentForm(teamId) {
+  const recentMatches = state.matches
+    .filter(m => finishedScore(m) && (String(m.homeTeam?.id) === String(teamId) || String(m.awayTeam?.id) === String(teamId)))
+    .sort((a, b) => new Date(b.utcDate) - new Date(a.utcDate))
+    .slice(0, 5);
+
+  return recentMatches.map(match => {
+    const isHome = String(match.homeTeam?.id) === String(teamId);
+    const goalsFor = isHome ? match.score.fullTime.home : match.score.fullTime.away;
+    const goalsAgainst = isHome ? match.score.fullTime.away : match.score.fullTime.home;
+
+    if (goalsFor > goalsAgainst) return 'win';
+    if (goalsFor < goalsAgainst) return 'loss';
+    return 'draw';
+  });
+}
+
+function renderStandings() {
+  const standings = state.standings?.standings?.find(s => s.type === 'TOTAL') || state.standings?.standings?.[0];
+  if (!standings?.table?.length) { $('standingsContent').innerHTML = '<div class="empty-state">Standings are not available for this competition or API plan.</div>'; return; }
+  $('standingsContent').innerHTML = `<table class="standings-table"><thead><tr><th>#</th><th>Club</th><th>P</th><th>GD</th><th>Pts</th><th>Form</th></tr></thead><tbody>${standings.table.slice(0,20).map(t => {
+    const form = getRecentForm(t.team.id);
+    const formMarkup = form.length ? form.map(result => `<span class="form-arrow ${result}" aria-label="${result}">${result === 'win' ? '↑' : result === 'loss' ? '↓' : '→'}</span>`).join('') : '<span class="form-arrow draw" aria-label="no recent data">•</span>';
+    return `<tr><td class="rank">${t.position}</td><td>${crest(t.team)}${esc(teamName(t.team))}</td><td>${t.playedGames ?? 0}</td><td>${Number(t.goalDifference)>0?'+':''}${t.goalDifference ?? 0}</td><td><b>${t.points ?? 0}</b></td><td><div class="recent-form">${formMarkup}</div></td></tr>`;
+  }).join('')}</tbody></table>`;
+}
+function renderTopScorers() {
+  const el = $('topScorers');
+  if (!el) return;
+
+  const source = [...(state.topScorers || [])];
+  if (!source.length) {
+    el.innerHTML = '<div class="empty-state">Scoring data will appear when the API returns competition leaders.</div>';
+    return;
+  }
+
+  const ranked = source.sort((a, b) => {
+    const aGoals = Number(a.goals || 0);
+    const bGoals = Number(b.goals || 0);
+    const aAssists = Number(a.assists || 0);
+    const bAssists = Number(b.assists || 0);
+    if (state.topPlayerFilter === 'COMBINED') return (bGoals + bAssists) - (aGoals + aAssists) || bAssists - aAssists;
+    return bAssists - aAssists || bGoals - aGoals;
+  }).slice(0, 6);
+
+  el.innerHTML = ranked.map((entry, index) => {
+    const player = entry.player || {};
+    const team = entry.team || {};
+    const goals = Number(entry.goals || 0);
+    const assists = Number(entry.assists || 0);
+    const combined = goals + assists;
+    let primaryLabel = '⚽';
+    let primaryValue = goals;
+    let secondaryLabel = '🎯';
+    let secondaryValue = assists;
+
+    if (state.topPlayerFilter === 'COMBINED') {
+      primaryLabel = '⚽';
+      primaryValue = combined;
+      secondaryLabel = '🎯';
+      secondaryValue = assists;
+    } else {
+      primaryLabel = '🎯';
+      primaryValue = assists;
+      secondaryLabel = '⚽';
+      secondaryValue = goals;
+    }
+
+    return `
+      <div class="top-player-row">
+        <div class="player-rank">${index + 1}</div>
+        <div class="player-meta">
+          <strong>${esc(player.name || 'Unknown player')}</strong>
+          <small>${esc(team.name || 'Unknown club')}</small>
+        </div>
+        <div class="player-metrics">
+          <span>${primaryLabel} ${primaryValue}</span>
+          <span>${secondaryLabel} ${secondaryValue}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+function renderTeamRatings() {
+  const finished = state.matches.filter(m => finishedScore(m));
+  if (!finished.length || !state.teams.length) { $('teamRatings').innerHTML = '<div class="empty-state">No completed match data is available for ratings yet.</div>'; return; }
+  const valid = finished.filter(m => Number.isFinite(m.score.fullTime.home) && Number.isFinite(m.score.fullTime.away));
+  const allGoals = valid.reduce((sum,m)=>sum+m.score.fullTime.home+m.score.fullTime.away,0);
+  const leagueGoalsPerTeam = valid.length ? allGoals/(valid.length*2) : 1;
+  const rows = state.teams.map(team => {
+    const games = valid.filter(m=>String(m.homeTeam?.id)===String(team.id)||String(m.awayTeam?.id)===String(team.id)).sort((a,b)=>new Date(b.utcDate)-new Date(a.utcDate)).slice(0,10);
+    if (!games.length) return null;
+    let gf=0,ga=0;
+    games.forEach(m=>{const isHome=String(m.homeTeam.id)===String(team.id);gf+=isHome?m.score.fullTime.home:m.score.fullTime.away;ga+=isHome?m.score.fullTime.away:m.score.fullTime.home;});
+    const attack=Math.round((gf/games.length/Math.max(.1,leagueGoalsPerTeam))*100);
+    const defence=Math.round((ga/games.length/Math.max(.1,leagueGoalsPerTeam))*100);
+    return {team,attack,defence,games:games.length};
+  }).filter(Boolean).sort((a,b)=>b.attack-a.attack).slice(0,10);
+  if (!rows.length) { $('teamRatings').innerHTML = '<div class="empty-state">No recent team ratings are available yet.</div>'; return; }
+  $('teamRatings').innerHTML = `<table class="standings-table"><thead><tr><th>Club</th><th>Attack</th><th>Goals against</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${crest(r.team)}${esc(teamName(r.team))}<small style="display:block;color:#8b978e;font-size:8px;margin-top:3px">Last ${r.games} games</small></td><td><b>${r.attack}</b></td><td>${r.defence}</td></tr>`).join('')}</tbody></table>`;
+}
+function initials(name) { return String(name || '?').split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase(); }
+function renderPlayers() {
+  const id = $('playerTeam').value; const team = state.teams.find(t => String(t.id) === String(id));
+  if (!team) { $('playersContent').innerHTML = '<p class="muted">Choose a club to see squad information when supplied by the data provider.</p>'; return; }
+  const squad = Array.isArray(team.squad) ? team.squad : [];
+  if (!squad.length) {
+    $('playersContent').innerHTML = `<div class="player-item"><span class="player-avatar">${esc(initials(teamName(team)))}</span><span><b>${esc(teamName(team))}</b><small>Squad details are not included in this competition response. This is an API data limitation, not a prediction input.</small></span></div>`;
+    return;
+  }
+  $('playersContent').innerHTML = squad.slice(0,8).map(p=>`<div class="player-item"><span class="player-avatar">${esc(initials(p.name))}</span><span><b>${esc(p.name)}</b><small>${esc(p.position || 'Squad member')}${p.nationality ? ` · ${esc(p.nationality)}` : ''}</small></span></div>`).join('');
+}
+async function submitPrediction(event) {
+  event.preventDefault();
+  const homeId = $('homeTeam').value, awayId = $('awayTeam').value;
+  if (!homeId || !awayId || homeId === awayId) { notice('Choose two different teams to make a prediction.', 'error'); return; }
+  const btn = $('predictBtn'); btn.disabled = true; btn.textContent = 'Analysing recent form…';
+  try {
+    const params = new URLSearchParams({competition:state.competition,homeTeamId:homeId,awayTeamId:awayId,venue:$('venue').value});
+    const result = await api(`/api/predict?${params}`);
+    const homeTeam = state.teams.find(t=>String(t.id)===homeId), awayTeam = state.teams.find(t=>String(t.id)===awayId);
+    renderPrediction(result, homeTeam, awayTeam);
+    notice('Prediction generated from the available completed match data.', 'success');
+  } catch (err) { notice(err.message, 'error'); }
+  finally { btn.disabled = false; btn.innerHTML = 'Analyse match <span>↗</span>'; }
+}
+function valueToPremiumBar(percent) {
+  const p = Math.max(0, Math.min(100, Number(percent) || 0));
+  const low = '#d94f4f';
+  const mid = '#f0b36d';
+  const high = '#1e9d5c';
+  if (p <= 35) return `linear-gradient(90deg, ${low} 0%, #ef7c62 42%, #f7c989 100%)`;
+  if (p <= 65) return `linear-gradient(90deg, ${low} 0%, ${mid} 38%, #9ad9a2 72%, #63be7d 100%)`;
+  return `linear-gradient(90deg, #d94f4f 0%, #d9a55a 22%, #7ad1a7 62%, ${high} 100%)`;
+}
+
+function renderPrediction(data, home, away) {
+  const p = data.probabilities;
+  const rows = [ ['Home win',p.homeWin,'home'],['Draw',p.draw,'draw'],['Away win',p.awayWin,'away'] ];
+  $('predictionResult').innerHTML = `<div class="prediction-title"><h3>${esc(teamName(home))} <span style="color:#9aa69d">vs</span> ${esc(teamName(away))}</h3><span>${esc(data.sampleSize.home)} & ${esc(data.sampleSize.away)} recent games</span></div><div class="probability-list">${rows.map(([label,val,cls]) => {
+    const percent = Math.max(0, Math.min(100, val * 100));
+    return `<div class="prob-row"><span>${label}</span><div class="prob-track"><div class="prob-fill ${cls}" style="width:${percent}%; background:${valueToPremiumBar(percent)}"></div></div><b>${Math.round(val * 100)}%</b></div>`;
+  }).join('')}</div><div class="prediction-meta"><div class="metric"><small>MOST LIKELY SCORE</small><b>${data.mostLikelyScore.home} – ${data.mostLikelyScore.away}</b></div><div class="metric"><small>EXPECTED GOALS A</small><b>${data.expectedGoals.home}</b></div><div class="metric"><small>EXPECTED GOALS B</small><b>${data.expectedGoals.away}</b></div></div><p class="model-note">${esc(data.note)}</p>`;
+  $('evaluationMatrix').hidden = false;
+  renderEvaluationMatrix(data, home, away);
+  $('predictionResult').hidden = false;
+  $('predictionResult').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function renderEvaluationMatrix(data, home, away) {
+  if (!data || !home || !away) {
+    $('matrixBody').innerHTML = '<tr><td colspan="4">Select two clubs and run an analysis to build the matrix.</td></tr>';
+    $('overallAdvantageValue').textContent = '—';
+    $('riskSummaryValue').textContent = '—';
+    $('momentumValue').textContent = '—';
+    const cells = document.querySelectorAll('.heat-cell');
+    cells.forEach(cell => cell.classList.remove('warm', 'cool', 'neutral'));
+    return;
+  }
+
+  const venue = $('venue').value;
+  const homeForm = Math.min(100, Math.max(0, ((data.form.home.wins * 3 + data.form.home.draws) / Math.max(1, data.form.home.wins + data.form.home.draws + data.form.home.losses)) * 100));
+  const awayForm = Math.min(100, Math.max(0, ((data.form.away.wins * 3 + data.form.away.draws) / Math.max(1, data.form.away.wins + data.form.away.draws + data.form.away.losses)) * 100));
+  const homeAttack = Math.min(95, Math.max(25, data.form.home.goalsFor * 20));
+  const awayAttack = Math.min(95, Math.max(25, data.form.away.goalsFor * 20));
+  const homeDefence = Math.min(95, Math.max(20, 100 - (data.form.home.goalsAgainst * 18)));
+  const awayDefence = Math.min(95, Math.max(20, 100 - (data.form.away.goalsAgainst * 18)));
+  const homeWinProb = Math.round(data.probabilities.homeWin * 100);
+  const awayWinProb = Math.round(data.probabilities.awayWin * 100);
+  const venueBoost = venue === 'HOME' ? 74 : venue === 'AWAY' ? 46 : 52;
+  const venueAwayBoost = venue === 'AWAY' ? 74 : venue === 'HOME' ? 46 : 52;
+
+  const overallAdvantage = Math.max(0, Math.min(100, Math.round(((homeWinProb - awayWinProb) * 1.4) + ((homeForm - awayForm) * 0.35) + ((homeAttack - awayAttack) * 0.25))));
+  const riskSummary = overallAdvantage >= 65 ? 'Low risk' : overallAdvantage >= 48 ? 'Moderate' : 'High risk';
+  const momentum = homeWinProb >= awayWinProb ? 'Home edge' : awayWinProb > homeWinProb ? 'Away edge' : 'Balanced';
+
+  $('overallAdvantageValue').textContent = `${overallAdvantage}%`;
+  $('riskSummaryValue').textContent = riskSummary;
+  $('momentumValue').textContent = momentum;
+
+  const entries = [
+    { label: 'Form profile', home: homeForm, away: awayForm, unit: '%', edge: homeForm >= awayForm ? 'Home' : 'Away' },
+    { label: 'Attack rating', home: homeAttack, away: awayAttack, unit: '%', edge: homeAttack >= awayAttack ? 'Home' : 'Away' },
+    { label: 'Defensive rating', home: homeDefence, away: awayDefence, unit: '%', edge: homeDefence >= awayDefence ? 'Home' : 'Away' },
+    { label: 'Venue impact', home: venueBoost, away: venueAwayBoost, unit: '%', edge: venue === 'HOME' ? 'Home' : venue === 'AWAY' ? 'Away' : 'Neutral' },
+    { label: 'Win probability', home: homeWinProb, away: awayWinProb, unit: '%', edge: homeWinProb >= awayWinProb ? 'Home' : 'Away' }
+  ];
+
+  $('matrixBody').innerHTML = entries.map(({ label, home, away, edge, unit }) => {
+    const homeTone = home >= away ? 'home' : 'neutral';
+    const awayTone = away >= home ? 'away' : 'neutral';
+    const edgeTone = edge === 'Home' ? 'home' : edge === 'Away' ? 'away' : 'neutral';
+    return `
+      <tr>
+        <td>${esc(label)}</td>
+        <td>
+          <div class="matrix-cell">
+            <span class="matrix-pill ${homeTone}">${Math.round(home)}${unit}</span>
+            <div class="matrix-bar"><span class="matrix-fill ${homeTone}" style="width:${Math.min(100, Math.max(8, home))}%; background:${valueToPremiumBar(home)}"></span></div>
+          </div>
+        </td>
+        <td>
+          <div class="matrix-cell">
+            <span class="matrix-pill ${awayTone}">${Math.round(away)}${unit}</span>
+            <div class="matrix-bar"><span class="matrix-fill ${awayTone}" style="width:${Math.min(100, Math.max(8, away))}%; background:${valueToPremiumBar(away)}"></span></div>
+          </div>
+        </td>
+        <td><span class="matrix-edge ${edgeTone}">${esc(edge)}</span></td>
+      </tr>
+    `;
+  }).join('');
+
+  const heatCells = document.querySelectorAll('.heat-cell');
+  const heatValues = [homeForm, homeAttack, homeDefence, venueBoost, homeWinProb];
+  heatCells.forEach((cell, index) => {
+    const value = heatValues[index];
+    cell.classList.remove('warm', 'cool', 'neutral');
+    if (value >= 65) cell.classList.add('warm');
+    else if (value <= 45) cell.classList.add('cool');
+    else cell.classList.add('neutral');
+  });
+}
+function finishedScore(m) { const h=m.score?.fullTime?.home,a=m.score?.fullTime?.away; return m.status==='FINISHED' && Number.isFinite(h) && Number.isFinite(a); }
+function searchHeadToHead(event) {
+  event.preventDefault();
+  const aId=$('h2hTeamA').value,bId=$('h2hTeamB').value;
+  if (!aId || !bId || aId===bId) { $('h2hResult').innerHTML='<p class="muted">Select two different clubs.</p>'; return; }
+  const meetings=state.matches.filter(m=>finishedScore(m) && ((String(m.homeTeam?.id)===aId && String(m.awayTeam?.id)===bId)||(String(m.homeTeam?.id)===bId && String(m.awayTeam?.id)===aId))).sort((a,b)=>new Date(b.utcDate)-new Date(a.utcDate)).slice(0,10);
+  if(!meetings.length){$('h2hResult').innerHTML='<p class="muted">No completed head-to-head matches found in the available recent competition data.</p>';return;}
+  let aw=0,bw=0,draws=0;
+  meetings.forEach(m=>{const direct=String(m.homeTeam.id)===aId;const ag=direct?m.score.fullTime.home:m.score.fullTime.away;const bg=direct?m.score.fullTime.away:m.score.fullTime.home;if(ag>bg)aw++;else if(bg>ag)bw++;else draws++;});
+  $('h2hResult').innerHTML=`<div class="h2h-summary"><div><b>${aw}</b><span>${esc(teamName(state.teams.find(t=>String(t.id)===aId)))}</span></div><div class="middle"><b>${draws}</b><span>Draws</span></div><div><b>${bw}</b><span>${esc(teamName(state.teams.find(t=>String(t.id)===bId)))}</span></div></div><p class="model-note">Based on ${meetings.length} recent available meeting(s).</p>${meetings.slice(0,4).map(m=>`<div class="local-result"><span>${esc(teamName(m.homeTeam))} – ${esc(teamName(m.awayTeam))}</span><b>${m.score.fullTime.home} – ${m.score.fullTime.away}</b></div>`).join('')}`;
+}
+$('competitionSelect').addEventListener('change',loadCompetition);
+$('predictionForm').addEventListener('submit',submitPrediction);
+$('h2hForm').addEventListener('submit',searchHeadToHead);
+$('playerTeam').addEventListener('change',renderPlayers);
+$('refreshBtn').addEventListener('click',()=>{notice('Refreshing data…');loadCompetition();});
+document.querySelectorAll('[data-match-filter]').forEach(btn=>btn.addEventListener('click',()=>{state.filter=btn.dataset.matchFilter;document.querySelectorAll('[data-match-filter]').forEach(b=>b.classList.toggle('active',b===btn));renderFixtures();}));
+document.querySelectorAll('[data-top-player-filter]').forEach(btn=>btn.addEventListener('click',()=>{state.topPlayerFilter=btn.dataset.topPlayerFilter;document.querySelectorAll('[data-top-player-filter]').forEach(b=>b.classList.toggle('active',b===btn));renderTopScorers();}));
+init();
