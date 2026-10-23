@@ -730,8 +730,12 @@ function renderPrediction(data, home, away) {
     const bUpcoming = ['SCHEDULED','TIMED'].includes(b.status) ? 1 : 0;
     return bUpcoming-aUpcoming || new Date(b.utcDate || 0)-new Date(a.utcDate || 0);
   });
+  const h2hCutoff = new Date();
+  h2hCutoff.setUTCFullYear(h2hCutoff.getUTCFullYear() - 2);
+  h2hCutoff.setUTCMonth(6, 1); // Start of the season two years before the current calendar year.
+  h2hCutoff.setUTCHours(0, 0, 0, 0);
   const h2hMeetings = (state.matches || []).filter(match =>
-    finishedScore(match) &&
+    finishedScore(match) && new Date(match.utcDate || 0) >= h2hCutoff &&
     ((String(match.homeTeam?.id) === String(home?.id) && String(match.awayTeam?.id) === String(away?.id)) ||
      (String(match.homeTeam?.id) === String(away?.id) && String(match.awayTeam?.id) === String(home?.id)))
   ).sort((a,b) => new Date(b.utcDate || 0) - new Date(a.utcDate || 0)).slice(0,10);
@@ -777,7 +781,7 @@ function renderPrediction(data, home, away) {
       <article class="explain-card"><span class="explain-icon">⚽</span><h5>Attack & defence</h5><p><strong>${esc(scoringEdge)}</strong> has the higher goals-scored average (${hf.goalsFor.toFixed(2)} vs ${af.goalsFor.toFixed(2)} per game). <strong>${esc(defenceEdge)}</strong> has conceded fewer goals per game (${hf.goalsAgainst.toFixed(2)} vs ${af.goalsAgainst.toFixed(2)}).</p></article>
       <article class="explain-card"><span class="explain-icon">⌂</span><h5>Venue factor</h5><p>${esc(venueText)} Expected goals are adjusted using attack strength, opponent goals conceded, and venue.</p><div class="explain-team-row"><span>Expected goals · ${esc(homeName)}</span><strong>${data.expectedGoals.home}</strong></div><div class="explain-team-row"><span>Expected goals · ${esc(awayName)}</span><strong>${data.expectedGoals.away}</strong></div></article>
     </div>
-    <article class="explain-card h2h-explain-card"><span class="explain-icon">↔</span><h5>Head-to-head record</h5><p>${esc(h2hReason)}</p>${h2hMeetings.length ? `<div class="h2h-mini-stats"><span>${esc(homeName)} goals <strong>${h2hHomeGoals}</strong></span><span>${esc(awayName)} goals <strong>${h2hAwayGoals}</strong></span></div>` : ''}<p class="h2h-decision"><strong>Matchup decision:</strong> ${esc(h2hDecision)}</p><small>Uses up to 10 completed meetings in the currently loaded competition data; it may not include cup or cross-competition matches.</small></article>
+    <article class="explain-card h2h-explain-card"><span class="explain-icon">↔</span><h5>Head-to-head record</h5><p>${esc(h2hReason)}</p>${h2hMeetings.length ? `<div class="h2h-mini-stats"><span>${esc(homeName)} goals <strong>${h2hHomeGoals}</strong></span><span>${esc(awayName)} goals <strong>${h2hAwayGoals}</strong></span></div>` : ''}<p class="h2h-decision"><strong>Matchup decision:</strong> ${esc(h2hDecision)}</p><small>Uses up to 10 completed meetings since the start of the season two years ago, from matches available in this competition data; cup or cross-competition matches may be missing.</small></article>
     <details class="model-details"><summary>Model inputs, limitations & decision logic</summary><p>Predi estimates each team's expected goals from recent scoring, opponent goals conceded, the competition's average goals, and the selected venue. A Poisson score distribution is used to aggregate home-win, draw and away-win probabilities. The most likely score is the single scoreline with the highest model probability; it is not necessarily the most likely match outcome.</p><div class="excluded-list"><span class="excluded-title">Not included in this prediction</span><div>${excluded}</div></div><p class="model-caveat">A high win probability is not certainty. This baseline model is not yet calibrated against a large out-of-sample dataset.</p></details>
   </section>
   <section class="squad-panel" aria-label="Injuries and lineups"><div class="squad-heading"><div><span class="eyebrow">TEAM NEWS</span><h4>Injuries & lineups</h4></div><span class="data-status ${lineupAvailable ? 'available' : 'unavailable'}">${esc(lineupStatus)}</span></div><div class="squad-status-grid"><div><span>Injuries / suspensions</span><strong>Not supplied by feed</strong></div><div><span>Starting XI</span><strong>${lineupAvailable ? 'Available below' : 'Not available yet'}</strong></div></div><div class="lineups-grid">${lineupsHtml}</div><small>${esc(squad.message)} Lineup data is shown only when it exists in the connected match feed; it does not currently alter the calculated probabilities.</small></section>
@@ -871,11 +875,12 @@ function searchHeadToHead(event) {
   event.preventDefault();
   const aId=$('h2hTeamA').value,bId=$('h2hTeamB').value;
   if (!aId || !bId || aId===bId) { $('h2hResult').innerHTML='<p class="muted">Select two different clubs.</p>'; return; }
-  const meetings=state.matches.filter(m=>finishedScore(m) && ((String(m.homeTeam?.id)===aId && String(m.awayTeam?.id)===bId)||(String(m.homeTeam?.id)===bId && String(m.awayTeam?.id)===aId))).sort((a,b)=>new Date(b.utcDate)-new Date(a.utcDate)).slice(0,10);
+  const cutoff=new Date(); cutoff.setUTCFullYear(cutoff.getUTCFullYear()-2); cutoff.setUTCMonth(6,1); cutoff.setUTCHours(0,0,0,0);
+  const meetings=state.matches.filter(m=>finishedScore(m) && new Date(m.utcDate || 0)>=cutoff && ((String(m.homeTeam?.id)===aId && String(m.awayTeam?.id)===bId)||(String(m.homeTeam?.id)===bId && String(m.awayTeam?.id)===aId))).sort((a,b)=>new Date(b.utcDate)-new Date(a.utcDate)).slice(0,10);
   if(!meetings.length){$('h2hResult').innerHTML='<p class="muted">No completed head-to-head matches found in the available recent competition data.</p>';return;}
   let aw=0,bw=0,draws=0;
   meetings.forEach(m=>{const direct=String(m.homeTeam.id)===aId;const ag=direct?m.score.fullTime.home:m.score.fullTime.away;const bg=direct?m.score.fullTime.away:m.score.fullTime.home;if(ag>bg)aw++;else if(bg>ag)bw++;else draws++;});
-  $('h2hResult').innerHTML=`<div class="h2h-summary"><div><b>${aw}</b><span>${esc(teamName(state.teams.find(t=>String(t.id)===aId)))}</span></div><div class="middle"><b>${draws}</b><span>Draws</span></div><div><b>${bw}</b><span>${esc(teamName(state.teams.find(t=>String(t.id)===bId)))}</span></div></div><p class="model-note">Based on ${meetings.length} recent available meeting(s).</p>${meetings.slice(0,4).map(m=>`<div class="local-result"><span>${esc(teamName(m.homeTeam))} – ${esc(teamName(m.awayTeam))}</span><b>${m.score.fullTime.home} – ${m.score.fullTime.away}</b></div>`).join('')}`;
+  $('h2hResult').innerHTML=`<div class="h2h-summary"><div><b>${aw}</b><span>${esc(teamName(state.teams.find(t=>String(t.id)===aId)))}</span></div><div class="middle"><b>${draws}</b><span>Draws</span></div><div><b>${bw}</b><span>${esc(teamName(state.teams.find(t=>String(t.id)===bId)))}</span></div></div><p class="model-note">Based on ${meetings.length} available meeting(s) since the season two years ago.</p>${meetings.slice(0,4).map(m=>`<div class="local-result"><span>${esc(teamName(m.homeTeam))} – ${esc(teamName(m.awayTeam))}</span><b>${m.score.fullTime.home} – ${m.score.fullTime.away}</b></div>`).join('')}`;
 }
 $('competitionSelect').addEventListener('change',loadCompetition);
 $('predictionForm').addEventListener('submit',submitPrediction);
