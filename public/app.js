@@ -410,6 +410,15 @@ function saveUserPrediction() {
     String(match.awayTeam?.id) === String(awayId) &&
     (!match.utcDate || new Date(match.utcDate) >= new Date(savedAt))
   ).sort((a,b) => new Date(a.utcDate || 0) - new Date(b.utcDate || 0))[0];
+  const startedFixture = (state.matches || []).find(match =>
+    ['IN_PLAY', 'PAUSED'].includes(match.status) &&
+    String(match.homeTeam?.id) === String(homeId) &&
+    String(match.awayTeam?.id) === String(awayId)
+  );
+  if (startedFixture) {
+    notice('This match has already started. Predictions are locked at kickoff.', 'error');
+    return;
+  }
   if (upcomingFixture && new Date(upcomingFixture.utcDate || 0).getTime() <= Date.now()) {
     notice('This match has already started. Predictions are locked at kickoff.', 'error');
     return;
