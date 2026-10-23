@@ -28,7 +28,8 @@ function renderLocalResults() {
   $('awayTeam').innerHTML = '<option value="">API token required</option>';
   $('fixturesList').innerHTML = '<div class="empty-state">Add your football-data.org token to unlock live fixtures and league data.</div>';
   $('standingsContent').innerHTML = '<div class="empty-state">Standings will appear after the API token is configured.</div>';
-  $('teamRatings').innerHTML = '<div class="empty-state">Team ratings appear when match data is available.</div>';
+  const teamRatingsBox = $('teamRatings');
+  if (teamRatingsBox) teamRatingsBox.innerHTML = '<div class="empty-state">Team ratings appear when match data is available.</div>';
   const playersBox = $('playersContent');
   if (playersBox) playersBox.innerHTML = '<p class="muted">Choose a club after the API is connected.</p>';
   $('h2hResult').innerHTML = '<p class="muted">Head-to-head data will appear after the API is available.</p>';
@@ -308,6 +309,8 @@ function renderTopScorers() {
   }).join('');
 }
 function renderTeamRatings() {
+  const ratingsBox = $('teamRatings');
+  if (!ratingsBox) return; // The Team ratings panel is intentionally removed from the interface.
   const finished = state.matches.filter(m => finishedScore(m));
   if (!finished.length || !state.teams.length) { $('teamRatings').innerHTML = '<div class="empty-state">No completed match data is available for ratings yet.</div>'; return; }
   const valid = finished.filter(m => Number.isFinite(m.score.fullTime.home) && Number.isFinite(m.score.fullTime.away));
