@@ -120,11 +120,28 @@ app.get('/api/competitions/:code/scorers', async (req, res) => {
 
 async function getCompetitionMatches(code) {
   const to = new Date(); to.setDate(to.getDate() + 90);
-  // Keep two seasons of results available for head-to-head comparisons.
+  // Keep two seasons of results where the provider allows it. football-data.org
+  // rejects any individual date range longer than 750 days, so fetch in 700-day
+  // windows and combine the results.
   const from = new Date(Date.UTC(new Date().getUTCFullYear() - 2, 6, 1));
-  const endpoint = `/competitions/${code}/matches?dateFrom=${dateOnly(from)}&dateTo=${dateOnly(to)}&limit=500`;
-  const data = await apiGet(endpoint, `matches:${code}:${dateOnly(from)}:${dateOnly(to)}`);
-  return data.matches || [];
+  const matchesById = new Map();
+  let windowFrom = new Date(from);
+
+  while (windowFrom <= to) {
+    const windowTo = new Date(Math.min(
+      windowFrom.getTime() + 700 * 24 * 60 * 60 * 1000,
+      to.getTime()
+    ));
+    const endpoint = `/competitions/${code}/matches?dateFrom=${dateOnly(windowFrom)}&dateTo=${dateOnly(windowTo)}&limit=500`;
+    const data = await apiGet(endpoint, `matches:${code}:${dateOnly(windowFrom)}:${dateOnly(windowTo)}`);
+    for (const match of data.matches || []) {
+      if (match.id != null) matchesById.set(match.id, match);
+    }
+    windowFrom = new Date(windowTo);
+    windowFrom.setUTCDate(windowFrom.getUTCDate() + 1);
+  }
+
+  return Array.from(matchesById.values());
 }
 app.get('/api/competitions/:code/matches', async (req, res) => {
   const code = String(req.params.code).toUpperCase();
