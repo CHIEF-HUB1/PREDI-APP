@@ -5,10 +5,18 @@ const path = require('path');
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
-// ✅ Serve everything in "public"
-app.use(express.static(path.join(__dirname, 'public')));
 const API_BASE = 'https://api.football-data.org/v4';
 const TOKEN = (process.env.FOOTBALL_DATA_TOKEN || '').trim();
+
+// Lightweight security headers. Keep inline styles/scripts and the existing font provider working.
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
 app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
