@@ -15,30 +15,53 @@
       <a class="brand" href="#top" aria-label="Predi home"><span class="brand-mark">P<span>●</span></span><span>predi<small>FOOTBALL INTELLIGENCE</small></span></a>
       <div class="sidebar-label">WORKSPACE</div>
       <nav class="side-nav" aria-label="Main navigation">
-        <a class="nav-link active" href="#overview"><span>▦</span> Overview</a>
-        <a class="nav-link" href="#predictor"><span>⌁</span> Match predictor</a>
-        <a class="nav-link" href="#fixtures"><span>◷</span> Fixtures & results</a>
-        <a class="nav-link" href="#standings"><span>▤</span> League table</a>
+        <a class="nav-link active" href="#overview" data-view="overview"><span>▦</span> Overview</a>
+        <a class="nav-link" href="#predictor" data-view="predictor"><span>⌁</span> Match predictor</a>
+        <a class="nav-link" href="#fixtures" data-view="fixtures"><span>◷</span> Fixtures & results</a>
+        <a class="nav-link" href="#standings" data-view="standings"><span>▤</span> League table</a>
       </nav>
       <div class="sidebar-foot"><div class="api-indicator"><span id="apiDot" class="dot"></span><span><b id="apiStatus">Checking data</b><small id="apiSubStatus">Connecting to provider</small></span></div><p>Football data is supplied by football-data.org. Availability depends on your API plan.</p></div>
     </aside>
     <main id="top" class="main-content">
       <header class="topbar"><div><div class="eyebrow">YOUR FOOTBALL WORKSPACE</div><h1>See the game differently.</h1></div><div class="top-actions"><span class="live-pill"><i></i> DATA-DRIVEN</span><button class="icon-button" id="refreshBtn" title="Refresh data" aria-label="Refresh data">↻</button></div></header>
-      <div class="top-hero-visual" aria-label="Football celebration hero image"><span class="hero-badge">MATCHDAY ENERGY</span></div>
-      <section id="overview" class="welcome-panel"><div class="welcome-copy"><span class="kicker">THE MATCH CENTRE</span><h2>Numbers meet the<br><em>beautiful game.</em></h2><p>Explore fixtures, compare team form and estimate match outcomes using recent results.</p><a class="button button-light" href="#predictor">Make a prediction <span>↗</span></a></div><div class="pitch-art" aria-hidden="true"><div class="pitch-lines"><div class="half-line"></div><div class="center-circle"></div><div class="penalty left"></div><div class="penalty right"></div><span class="ball">⚽</span></div></div><div class="welcome-stats"><div><b id="teamCount">—</b><span>Teams loaded</span></div><div><b id="matchCount">—</b><span>Matches fetched</span></div><div><b id="seasonLabel">—</b><span>Season</span></div></div></section>
-      <section class="section-head"><div><div class="eyebrow">CHOOSE YOUR COMPETITION</div><h2>European football</h2></div><label class="select-wrap"><span class="sr-only">Competition</span><select id="competitionSelect" aria-label="Select competition"><option value="PL">Premier League</option></select><span>⌄</span></label></section>
-      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+      <div class="top-hero-visual view-panel overview" aria-label="Football celebration hero image"><span class="hero-badge">MATCHDAY ENERGY</span></div>
+      <section id="overview" class="welcome-panel view-panel overview"><div class="welcome-copy"><span class="kicker">THE MATCH CENTRE</span><h2>Numbers meet the<br><em>beautiful game.</em></h2><p>Explore fixtures, compare team form and estimate match outcomes using recent results.</p><a class="button button-light" href="#predictor">Make a prediction <span>↗</span></a></div><div class="pitch-art" aria-hidden="true"><div class="pitch-lines"><div class="half-line"></div><div class="center-circle"></div><div class="penalty left"></div><div class="penalty right"></div><span class="ball">⚽</span></div></div><div class="welcome-stats"><div><b id="teamCount">—</b><span>Teams loaded</span></div><div><b id="matchCount">—</b><span>Matches fetched</span></div><div><b id="seasonLabel">—</b><span>Season</span></div></div></section>
+      <section class="section-head view-panel overview"><div><div class="eyebrow">CHOOSE YOUR COMPETITION</div><h2>European football</h2></div><label class="select-wrap"><span class="sr-only">Competition</span><select id="competitionSelect" aria-label="Select competition"><option value="PL">Premier League</option></select><span>⌄</span></label></section>
+      <div id="notice" class="notice view-panel overview" role="status" aria-live="polite" hidden></div>
       <section class="content-grid">
         <div class="main-column">
-          <section class="panel" id="predictor"><div class="panel-heading"><div><span class="eyebrow">PREDICTION ENGINE</span><h2>Predict a matchup</h2></div><span class="panel-icon">✳</span></div><p class="muted">Select two teams and the venue. Probabilities are estimates, not certainties.</p>
-            <form id="predictionForm"><div class="team-select-grid"><label>HOME / TEAM A<select id="homeTeam" required><option value="">Loading teams…</option></select></label><div class="versus">VS</div><label>AWAY / TEAM B<select id="awayTeam" required><option value="">Loading teams…</option></select></label></div><div class="form-row"><label class="venue-field">Venue<select id="venue"><option value="HOME">Team A at home</option><option value="AWAY">Team B at home</option><option value="NEUTRAL">Neutral venue</option></select></label><button class="button button-primary" type="submit" id="predictBtn">Analyse match <span>↗</span></button></div></form>
-            <div id="predictionResult" class="prediction-result" hidden></div>
+          <section class="panel view-panel predictor" id="predictor"><div class="panel-heading"><div><span class="eyebrow">PREDICTION ENGINE</span><h2>Predict a matchup</h2></div><span class="panel-icon">✳</span></div><p class="muted">Select two teams and the venue. Probabilities are estimates, not certainties.</p>
+            <div class="predictor-flow">
+              <div class="predictor-step predictor-step-primary">
+                <div class="step-label">01 · Match setup</div>
+                <form id="predictionForm">
+                  <div class="team-select-grid"><label>HOME / TEAM A<select id="homeTeam" required><option value="">Loading teams…</option></select></label><div class="versus">VS</div><label>AWAY / TEAM B<select id="awayTeam" required><option value="">Loading teams…</option></select></label></div>
+                  <div class="form-row"><label class="venue-field">Venue<select id="venue"><option value="HOME">Team A at home</option><option value="AWAY">Team B at home</option><option value="NEUTRAL">Neutral venue</option></select></label><label class="score-field">My pick<select id="userOutcome"><option value="HOME">Home win</option><option value="DRAW">Draw</option><option value="AWAY">Away win</option></select></label><label class="score-field">Scoreline<input id="userHomeScore" type="number" min="0" max="9" value="2"><input id="userAwayScore" type="number" min="0" max="9" value="1"></label></div>
+                  <div class="form-row form-actions"><button class="button button-primary" type="submit" id="predictBtn">Analyse match <span>↗</span></button><button class="button button-outline" type="button" id="savePredictionBtn">Save my prediction</button></div>
+                </form>
+              </div>
+
+              <div class="predictor-step predictor-step-compact">
+                <div class="step-label">02 · Model pulse</div>
+                <div class="mini-stat-grid">
+                  <div class="summary-chip"><span>Overall advantage</span><strong id="overallAdvantageValue">—</strong></div>
+                  <div class="summary-chip"><span>Risk summary</span><strong id="riskSummaryValue">—</strong></div>
+                  <div class="summary-chip"><span>Momentum</span><strong id="momentumValue">—</strong></div>
+                </div>
+              </div>
+
+              <div class="predictor-step predictor-step-analysis">
+                <div class="step-label">03 · Result</div>
+                <div id="predictionResult" class="prediction-result" hidden></div>
+              </div>
+            </div>
+
             <div id="evaluationMatrix" class="evaluation-matrix" aria-live="polite">
               <div class="matrix-head"><div>Evaluation matrix</div><span>Model snapshot</span></div>
               <div class="matrix-summary">
-                <div class="summary-chip"><span>Overall advantage</span><strong id="overallAdvantageValue">—</strong></div>
-                <div class="summary-chip"><span>Risk summary</span><strong id="riskSummaryValue">—</strong></div>
-                <div class="summary-chip"><span>Momentum</span><strong id="momentumValue">—</strong></div>
+                <div class="summary-chip"><span>Overall advantage</span><strong id="overallAdvantageValueSecondary">—</strong></div>
+                <div class="summary-chip"><span>Risk summary</span><strong id="riskSummaryValueSecondary">—</strong></div>
+                <div class="summary-chip"><span>Momentum</span><strong id="momentumValueSecondary">—</strong></div>
               </div>
               <div id="heatmap" class="heatmap" aria-label="Match heatmap">
                 <span class="heat-cell">Form</span>
@@ -58,37 +81,78 @@
                 </table>
               </div>
             </div>
+            <div id="userPerformanceMatrix" class="evaluation-matrix user-performance" aria-live="polite">
+              <div class="matrix-head"><div>Your prediction tracker</div><span>Performance</span></div>
+              <div class="matrix-summary">
+                <div class="summary-chip"><span>Saved picks</span><strong id="userPickCount">0</strong></div>
+                <div class="summary-chip"><span>Total points</span><strong id="userTotalPoints">0</strong></div>
+                <div class="summary-chip"><span>Streak</span><strong id="userStreak">0</strong></div>
+                <div class="summary-chip"><span>Correct outcome</span><strong id="userOutcomeCount">0</strong></div>
+                <div class="summary-chip"><span>Accuracy</span><strong id="userAccuracy">0%</strong></div>
+              </div>
+              <div class="invite-challenge" aria-live="polite">
+                <div>
+                  <span class="invite-kicker">Challenge mode</span>
+                  <strong>Invite a friend to compete</strong>
+                </div>
+                <div class="invite-actions">
+                  <a id="inviteLink" href="#" target="_blank" rel="noreferrer">predi.local/?challenge=you</a>
+                  <button type="button" id="copyInviteLink" class="button button-outline small">Copy invite</button>
+                </div>
+              </div>
+              <div id="userLeaderboard" class="leaderboard-list"></div>
+              <div id="userPerformanceBody" class="user-performance-body"></div>
+            </div>
+
+            <section class="panel tracker-panel view-panel predictor" id="predictorTracker">
+              <div class="panel-heading"><div><span class="eyebrow">TRACKER</span><h2>Predictor leaderboard</h2></div><span class="panel-icon">⚑</span></div>
+              <div class="tracker-headline">
+                <div>
+                  <span class="tracker-label">Your rank</span>
+                  <strong id="trackerRankValue">—</strong>
+                </div>
+                <div>
+                  <span class="tracker-label">Best streak</span>
+                  <strong id="trackerBestStreakValue">0</strong>
+                </div>
+                <div>
+                  <span class="tracker-label">Points</span>
+                  <strong id="trackerPointsValue">0</strong>
+                </div>
+              </div>
+              <div id="trackerPodium" class="tracker-podium"></div>
+              <div class="tracker-grid">
+                <div class="tracker-table-wrap">
+                  <table class="tracker-table">
+                    <thead>
+                      <tr><th>Rank</th><th>Player</th><th>Streak</th><th>Pts</th></tr>
+                    </thead>
+                    <tbody id="trackerLeaderboardTable">
+                      <tr><td colspan="4">No leaderboard data yet.</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div class="tracker-profile-card">
+                  <div class="profile-title">Your performance</div>
+                  <div class="profile-metric"><span>Saved picks</span><strong id="trackerSavedPicks">0</strong></div>
+                  <div class="profile-metric"><span>Correct outcomes</span><strong id="trackerCorrectCount">0</strong></div>
+                  <div class="profile-metric"><span>Accuracy</span><strong id="trackerAccuracyValue">0%</strong></div>
+                  <div class="profile-metric"><span>Trend</span><strong id="trackerTrendValue">steady</strong></div>
+                  <div class="friend-compare">
+                    <div class="profile-title small">Friend comparison</div>
+                    <div id="trackerFriendsList" class="tracker-friend-list"></div>
+                  </div>
+                </div>
+              </div>
+            </section>
           </section>
-          <section class="panel" id="fixtures"><div class="panel-heading"><div><span class="eyebrow">MATCH CENTRE</span><h2>Fixtures & recent results</h2></div><div class="tabs" role="group" aria-label="Fixture filter"><button class="tab active" data-match-filter="ALL">All</button><button class="tab" data-match-filter="SCHEDULED">Upcoming</button><button class="tab" data-match-filter="FINISHED">Finished</button></div></div><div id="fixturesList" class="fixtures-list"><div class="skeleton">Loading competition matches…</div></div></section>
+          <section class="panel view-panel fixtures" id="fixtures"><div class="panel-heading"><div><span class="eyebrow">MATCH CENTRE</span><h2>Fixtures & recent results</h2></div><div class="tabs" role="group" aria-label="Fixture filter"><button class="tab active" data-match-filter="ALL">All</button><button class="tab" data-match-filter="SCHEDULED">Upcoming</button><button class="tab" data-match-filter="FINISHED">Finished</button></div></div><div id="fixturesList" class="fixtures-list"><div class="skeleton">Loading competition matches…</div></div></section>
         </div>
         <div class="side-column">
-          <section class="panel" id="standings"><div class="panel-heading"><div><span class="eyebrow">TABLE</span><h2>League standings</h2></div><span class="panel-icon">↗</span></div><div id="standingsContent" class="standings-content"><div class="skeleton">Loading standings…</div></div></section>
-          <section class="panel"><div class="panel-heading"><div><span class="eyebrow">RECENT PERFORMANCE</span><h2>Team ratings</h2></div><span class="panel-icon">▥</span></div><p class="muted">Attack and defence indices use recent completed results in this competition. 100 is the competition average.</p><div id="teamRatings" class="standings-content"><div class="empty-state">Ratings appear when match data is loaded.</div></div></section>
-          <section class="panel"><div class="panel-heading"><div><span class="eyebrow">TEAM COMPARISON</span><h2>Head-to-head</h2></div><span class="panel-icon">⇄</span></div><p class="muted">Compare recent meetings between two clubs in this competition.</p><form id="h2hForm"><label>Team A<select id="h2hTeamA" required></select></label><label>Team B<select id="h2hTeamB" required></select></label><button class="button button-outline full-width" type="submit">Compare teams</button></form><div id="h2hResult" class="h2h-result"></div></section>
-          <section class="panel news-panel"><div class="panel-heading"><div><span class="eyebrow">FOOTBALL NEWS</span><h2>Latest headlines</h2></div><span class="panel-icon">◉</span></div>
-            <div class="news-list">
-              <article class="news-item">
-                <div class="news-tag">TRANSFER</div>
-                <h3>European clubs accelerate late-window moves as squads reshape ahead of the run-in.</h3>
-                <p>Managers are balancing depth, form and fit as teams chase upgrades before the next international break.</p>
-                <div class="news-meta"><span>3h ago</span><span>•</span><span>Europa</span></div>
-              </article>
-              <article class="news-item">
-                <div class="news-tag">MATCHDAY</div>
-                <h3>Top-four race tightens after weekend shocks and dramatic late winners.</h3>
-                <p>Several sides are now separated by a single point, with fixtures piling up across the next week.</p>
-                <div class="news-meta"><span>5h ago</span><span>•</span><span>League</span></div>
-              </article>
-              <article class="news-item">
-                <div class="news-tag">FORM</div>
-                <h3>In-form forwards continue to drive expected goals and confidence.</h3>
-                <p>Analysts are tracking shot volume, pressing intensity and high-press recovery numbers across Europe.</p>
-                <div class="news-meta"><span>7h ago</span><span>•</span><span>Analytics</span></div>
-              </article>
-            </div>
-          </section>
-          <section class="panel"><div class="panel-heading"><div><span class="eyebrow">CLUB PROFILE</span><h2>Key players</h2></div><span class="panel-icon">♙</span></div><label>Choose a club<select id="playerTeam"></select></label><div id="playersContent" class="players-content"><p class="muted">Choose a club to see squad information when supplied by the data provider.</p></div></section>
-          <section class="model-card"><span class="model-spark">✳</span><h3>How Predi thinks</h3><p>Our first model uses each club’s last ten available completed matches, goals scored and conceded, and venue. A Poisson model estimates likely scorelines and the win/draw/win probabilities.</p><div class="model-tags"><span>Recent form</span><span>Goals data</span><span>Poisson model</span></div><p class="disclaimer">No prediction is guaranteed. Injuries, line-ups, expected goals and market odds are not yet included.</p></section>
+          <section class="panel view-panel standings" id="standings"><div class="panel-heading"><div><span class="eyebrow">TABLE</span><h2>League standings</h2></div><span class="panel-icon">↗</span></div><div id="standingsContent" class="standings-content"><div class="skeleton">Loading standings…</div></div></section>
+          <section class="panel view-panel standings"><div class="panel-heading"><div><span class="eyebrow">RECENT PERFORMANCE</span><h2>Team ratings</h2></div><span class="panel-icon">▥</span></div><p class="muted">Attack and defence indices use recent completed results in this competition. 100 is the competition average.</p><div id="teamRatings" class="standings-content"><div class="empty-state">Ratings appear when match data is loaded.</div></div></section>
+          <section class="panel view-panel standings"><div class="panel-heading"><div><span class="eyebrow">TEAM COMPARISON</span><h2>Head-to-head</h2></div><span class="panel-icon">⇄</span></div><p class="muted">Compare recent meetings between two clubs in this competition.</p><form id="h2hForm"><label>Team A<select id="h2hTeamA" required></select></label><label>Team B<select id="h2hTeamB" required></select></label><button class="button button-outline full-width" type="submit">Compare teams</button></form><div id="h2hResult" class="h2h-result"></div></section>
+          <section class="model-card view-panel standings"><span class="model-spark">✳</span><h3>How Predi thinks</h3><p>Our first model uses each club’s last ten available completed matches, goals scored and conceded, and venue. A Poisson model estimates likely scorelines and the win/draw/win probabilities.</p><div class="model-tags"><span>Recent form</span><span>Goals data</span><span>Poisson model</span></div><p class="disclaimer">No prediction is guaranteed. Injuries, line-ups, expected goals and market odds are not yet included.</p></section>
         </div>
       </section>
       <footer><span class="footer-brand">predi<span>●</span></span><span>Built for curious football fans. Predictions are estimates, not betting advice.</span><a href="https://www.football-data.org/" target="_blank" rel="noreferrer">Data provider ↗</a></footer>
