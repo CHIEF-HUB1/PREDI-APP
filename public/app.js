@@ -7,8 +7,17 @@ function timeLabel(iso) { if (!iso) return ''; const d = new Date(iso); return N
 function teamName(team) { return team?.shortName || team?.name || 'Unknown team'; }
 function notice(message, type='') { const el = $('notice'); if (!el) return; el.textContent = message; el.className = `notice ${type}`; el.hidden = !message; }
 function loadUsername() { try { return (localStorage.getItem('predi-username') || '').trim().slice(0, 24); } catch { return ''; } }
-function saveUsername() { const input = $('predictionUsername'); const value = (input?.value || '').trim().slice(0, 24); if (!value) { notice('Enter a username first.', 'error'); return; } state.username = value; try { localStorage.setItem('predi-username', value); } catch {} renderUserPredictionTracker(); const status = $('usernameSaveStatus'); if (status) status.textContent = 'Saved on this device'; notice(`Display name saved as ${value}.`, 'success'); }
+function saveUsername() { const input = $('predictionUsername'); const value = (input?.value || '').trim().slice(0, 24); if (!value) { notice('Enter a username first.', 'error'); return; } state.username = value; try { localStorage.setItem('predi-username', value); } catch {} renderUserPredictionTracker(); updateWelcomeGreeting(); const status = $('usernameSaveStatus'); if (status) status.textContent = 'Saved on this device'; notice(`Display name saved as ${value}.`, 'success'); }
 function displayName() { return state.username || 'You'; }
+function updateWelcomeGreeting() {
+  const badge = document.querySelector('.hero-badge');
+  if (!badge) return;
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const name = state.username ? `, ${state.username}` : '';
+  badge.textContent = `${greeting}${name}`;
+  badge.setAttribute('aria-label', `${greeting}${name}`);
+}
 function predictionDayLabel(iso) { const date = new Date(iso || Date.now()); return Number.isNaN(date.getTime()) ? 'Date unknown' : date.toLocaleDateString(undefined, {weekday:'long', year:'numeric', month:'long', day:'numeric'}); }
 function loadUserPredictions() {
   try {
@@ -83,6 +92,7 @@ function bindInviteActions() {
 async function init() {
   state.userPredictions = loadUserPredictions();
   state.username = loadUsername();
+  updateWelcomeGreeting();
   const usernameInput = $('predictionUsername'); if (usernameInput) usernameInput.value = state.username;
   const usernameButton = $('savePredictionUsername'); if (usernameButton) usernameButton.addEventListener('click', saveUsername);
   renderInviteLink();
