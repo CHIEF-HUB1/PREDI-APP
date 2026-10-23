@@ -225,7 +225,8 @@ button:disabled{cursor:wait;opacity:.72;filter:saturate(.7)}
 
 /* Requested tracker updates and mobile scroll stability */
 @media(max-width:700px){
-  body{background-attachment:scroll;background-position:center top;background-size:auto 100vh}
+  body{background:none}
+  body::before{background:linear-gradient(rgba(3,11,8,.52),rgba(3,11,8,.52)),url('https://images.unsplash.com/photo-1518604666860-9ed391f76460?auto=format&fit=crop&w=1600&q=80') center top / auto 100vh no-repeat;position:fixed;inset:0;z-index:-2;will-change:transform}
   .top-hero-visual{animation:none;transform:none;background-position:center center}
 }
 .username-settings{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:14px;padding:12px;border:1px solid rgba(153,210,178,.2);border-radius:12px;background:rgba(9,20,14,.38)}
