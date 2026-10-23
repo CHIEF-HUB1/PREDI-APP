@@ -1,11 +1,20 @@
 const $ = (id) => document.getElementById(id);
-const state = { competition: 'PL', competitions: [], teams: [], matches: [], standings: null, topScorers: [], filter: 'ALL', topPlayerFilter: 'ASSISTS', apiTokenConfigured: false };
+const state = { competition: 'PL', competitions: [], teams: [], matches: [], standings: null, topScorers: [], filter: 'ALL', topPlayerFilter: 'ASSISTS', apiTokenConfigured: false, userPredictions: [] };
 
 function esc(value) { return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
 function dateLabel(iso) { if (!iso) return 'TBD'; const d = new Date(iso); return Number.isNaN(d.getTime()) ? 'TBD' : d.toLocaleDateString(undefined, {month:'short',day:'numeric'}); }
 function timeLabel(iso) { if (!iso) return ''; const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}); }
 function teamName(team) { return team?.shortName || team?.name || 'Unknown team'; }
 function notice(message, type='') { const el = $('notice'); if (!el) return; el.textContent = message; el.className = `notice ${type}`; el.hidden = !message; }
+function loadUserPredictions() {
+  try {
+    const raw = localStorage.getItem('predi-user-predictions');
+    return raw ? JSON.parse(raw) : [];
+  } catch { return []; }
+}
+function saveUserPredictions() {
+  try { localStorage.setItem('predi-user-predictions', JSON.stringify(state.userPredictions)); } catch {}
+}
 function renderLocalResults() {
   state.teams = []; state.matches = []; state.standings = null; state.topScorers = [];
   $('teamCount').textContent = '0';
@@ -16,14 +25,37 @@ function renderLocalResults() {
   $('fixturesList').innerHTML = '<div class="empty-state">Add your football-data.org token to unlock live fixtures and league data.</div>';
   $('standingsContent').innerHTML = '<div class="empty-state">Standings will appear after the API token is configured.</div>';
   $('teamRatings').innerHTML = '<div class="empty-state">Team ratings appear when match data is available.</div>';
-  $('playersContent').innerHTML = '<p class="muted">Choose a club after the API is connected.</p>';
+  const playersBox = $('playersContent');
+  if (playersBox) playersBox.innerHTML = '<p class="muted">Choose a club after the API is connected.</p>';
   $('h2hResult').innerHTML = '<p class="muted">Head-to-head data will appear after the API is available.</p>';
   $('predictionResult').hidden = true;
   $('evaluationMatrix').hidden = true;
   $('matrixBody').innerHTML = '<tr><td colspan="4">No analysis available yet.</td></tr>';
   const cells = document.querySelectorAll('.heat-cell');
   cells.forEach(cell => cell.classList.remove('warm', 'cool', 'neutral'));
+  renderUserPredictionTracker();
 }
+
+function setActiveView(view) {
+  const navLinks = document.querySelectorAll('.nav-link');
+  navLinks.forEach(link => {
+    const isActive = link.dataset.view === view;
+    link.classList.toggle('active', isActive);
+  });
+
+  const panels = document.querySelectorAll('.view-panel');
+  panels.forEach(panel => {
+    const sameView = panel.classList.contains(view);
+    panel.classList.toggle('is-visible', sameView);
+  });
+
+  const overviewBlocks = document.querySelectorAll('.top-hero-visual, .section-head, #overview, #notice');
+  overviewBlocks.forEach(block => {
+    const shouldShow = view === 'overview';
+    block.classList.toggle('is-visible', shouldShow);
+  });
+}
+
 async function api(path) {
   const response = await fetch(path);
   let data = {};
@@ -39,7 +71,14 @@ function setApiStatus(ok, text, sub='') {
   if (status) status.textContent = text;
   if (subStatus) subStatus.textContent = sub;
 }
+function bindInviteActions() {
+  const inviteButton = $('copyInviteLink');
+  if (inviteButton) inviteButton.addEventListener('click', copyInviteLink);
+}
 async function init() {
+  state.userPredictions = loadUserPredictions();
+  renderInviteLink();
+  bindInviteActions();
   try {
     const data = await api('/api/competitions');
     state.competitions = data.competitions || [];
@@ -87,7 +126,7 @@ async function loadCompetition() {
     $('seasonLabel').textContent = season?.startDate ? `${new Date(season.startDate).getFullYear()}/${String(new Date(season.endDate).getFullYear()).slice(-2)}` : 'Current';
     setApiStatus(true, 'Live data connected', comp?.name || 'football-data.org');
     notice('', '');
-    fillTeamSelects(); renderFixtures(); renderStandings(); renderTopScorers(); renderTeamRatings(); renderPlayers();
+    fillTeamSelects(); renderFixtures(); renderStandings(); renderTopScorers(); renderTeamRatings(); renderPlayers(); renderUserPredictionTracker();
     if (!state.teams.length) notice('The API returned no teams for this competition. Your plan may not include this competition, or the current season data may not be available.', 'error');
   } catch (err) {
     setApiStatus(false, 'Data unavailable', 'Check token and plan');
@@ -104,11 +143,13 @@ function fillSelect(id, teams, selectedId) {
   if (teams.some(t => String(t.id) === String(old))) el.value = old;
 }
 function fillTeamSelects() {
-  const old = {home:$('homeTeam').value, away:$('awayTeam').value, h2ha:$('h2hTeamA').value, h2hb:$('h2hTeamB').value, player:$('playerTeam').value};
-  ['homeTeam','awayTeam','h2hTeamA','h2hTeamB','playerTeam'].forEach(id => fillSelect(id, state.teams, ({homeTeam:old.home,awayTeam:old.away,h2hTeamA:old.h2ha,h2hTeamB:old.h2hb,playerTeam:old.player})[id]));
+  const old = {home:$('homeTeam').value, away:$('awayTeam').value, h2ha:$('h2hTeamA').value, h2hb:$('h2hTeamB').value, player:$('playerTeam') ? $('playerTeam').value : ''};
+  const ids = ['homeTeam','awayTeam','h2hTeamA','h2hTeamB'];
+  if ($('playerTeam')) ids.push('playerTeam');
+  ids.forEach(id => fillSelect(id, state.teams, ({homeTeam:old.home,awayTeam:old.away,h2hTeamA:old.h2ha,h2hTeamB:old.h2hb,playerTeam:old.player})[id]));
   if (state.teams.length > 1) {
     if ($('homeTeam').value === $('awayTeam').value) $('awayTeam').selectedIndex = 1;
-    if ($('h2hTeamA').value === $('h2hTeamB').value) $('h2hTeamB').selectedIndex = 1;
+    if ($('h2hTeamA') && $('h2hTeamA').value === $('h2hTeamB').value) $('h2hTeamB').selectedIndex = 1;
   }
 }
 function crest(team, cls='team-crest') { return team?.crest ? `<img class="${cls}" src="${esc(team.crest)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''; }
@@ -148,11 +189,59 @@ function getRecentForm(teamId) {
 function renderStandings() {
   const standings = state.standings?.standings?.find(s => s.type === 'TOTAL') || state.standings?.standings?.[0];
   if (!standings?.table?.length) { $('standingsContent').innerHTML = '<div class="empty-state">Standings are not available for this competition or API plan.</div>'; return; }
-  $('standingsContent').innerHTML = `<table class="standings-table"><thead><tr><th>#</th><th>Club</th><th>P</th><th>GD</th><th>Pts</th><th>Form</th></tr></thead><tbody>${standings.table.slice(0,20).map(t => {
-    const form = getRecentForm(t.team.id);
-    const formMarkup = form.length ? form.map(result => `<span class="form-arrow ${result}" aria-label="${result}">${result === 'win' ? '↑' : result === 'loss' ? '↓' : '→'}</span>`).join('') : '<span class="form-arrow draw" aria-label="no recent data">•</span>';
-    return `<tr><td class="rank">${t.position}</td><td>${crest(t.team)}${esc(teamName(t.team))}</td><td>${t.playedGames ?? 0}</td><td>${Number(t.goalDifference)>0?'+':''}${t.goalDifference ?? 0}</td><td><b>${t.points ?? 0}</b></td><td><div class="recent-form">${formMarkup}</div></td></tr>`;
-  }).join('')}</tbody></table>`;
+
+  const leader = standings.table[0];
+  const topGoalDiff = standings.table.reduce((best, team) => Math.max(best, Number(team.goalDifference || 0)), 0);
+  const avgGoals = standings.table.reduce((sum, team) => sum + (Number(team.goalsFor || 0) + Number(team.goalsAgainst || 0)), 0) / Math.max(1, standings.table.length * 2);
+
+  $('standingsContent').innerHTML = `
+    <div class="standings-shell">
+      <div class="standings-summary">
+        <div class="summary-stat">
+          <span>Leader</span>
+          <strong>${esc(teamName(leader.team))}</strong>
+        </div>
+        <div class="summary-stat">
+          <span>Best GD</span>
+          <strong>${topGoalDiff > 0 ? '+' : ''}${topGoalDiff}</strong>
+        </div>
+        <div class="summary-stat">
+          <span>Avg goals</span>
+          <strong>${avgGoals.toFixed(1)}</strong>
+        </div>
+      </div>
+      <div class="standings-table-wrap">
+        <table class="standings-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Club</th>
+              <th>P</th>
+              <th>GD</th>
+              <th>Pts</th>
+              <th>Form</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${standings.table.slice(0,20).map(t => {
+              const form = getRecentForm(t.team.id);
+              const formMarkup = form.length ? form.map(result => `<span class="form-arrow ${result}" aria-label="${result}">${result === 'win' ? 'W' : result === 'loss' ? 'L' : 'D'}</span>`).join('') : '<span class="form-arrow draw" aria-label="no recent data">•</span>';
+              return `
+                <tr>
+                  <td class="rank">${t.position}</td>
+                  <td class="club-cell">${crest(t.team)}<span>${esc(teamName(t.team))}</span></td>
+                  <td>${t.playedGames ?? 0}</td>
+                  <td>${Number(t.goalDifference) > 0 ? '+' : ''}${t.goalDifference ?? 0}</td>
+                  <td><b>${t.points ?? 0}</b></td>
+                  <td><div class="recent-form">${formMarkup}</div></td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
 }
 function renderTopScorers() {
   const el = $('topScorers');
@@ -231,14 +320,17 @@ function renderTeamRatings() {
 }
 function initials(name) { return String(name || '?').split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase(); }
 function renderPlayers() {
-  const id = $('playerTeam').value; const team = state.teams.find(t => String(t.id) === String(id));
-  if (!team) { $('playersContent').innerHTML = '<p class="muted">Choose a club to see squad information when supplied by the data provider.</p>'; return; }
+  const playerSelect = $('playerTeam');
+  const playersBox = $('playersContent');
+  if (!playerSelect || !playersBox) return;
+  const id = playerSelect.value; const team = state.teams.find(t => String(t.id) === String(id));
+  if (!team) { playersBox.innerHTML = '<p class="muted">Choose a club to see squad information when supplied by the data provider.</p>'; return; }
   const squad = Array.isArray(team.squad) ? team.squad : [];
   if (!squad.length) {
-    $('playersContent').innerHTML = `<div class="player-item"><span class="player-avatar">${esc(initials(teamName(team)))}</span><span><b>${esc(teamName(team))}</b><small>Squad details are not included in this competition response. This is an API data limitation, not a prediction input.</small></span></div>`;
+    playersBox.innerHTML = `<div class="player-item"><span class="player-avatar">${esc(initials(teamName(team)))}</span><span><b>${esc(teamName(team))}</b><small>Squad details are not included in this competition response. This is an API data limitation, not a prediction input.</small></span></div>`;
     return;
   }
-  $('playersContent').innerHTML = squad.slice(0,8).map(p=>`<div class="player-item"><span class="player-avatar">${esc(initials(p.name))}</span><span><b>${esc(p.name)}</b><small>${esc(p.position || 'Squad member')}${p.nationality ? ` · ${esc(p.nationality)}` : ''}</small></span></div>`).join('');
+  playersBox.innerHTML = squad.slice(0,8).map(p=>`<div class="player-item"><span class="player-avatar">${esc(initials(p.name))}</span><span><b>${esc(p.name)}</b><small>${esc(p.position || 'Squad member')}${p.nationality ? ` · ${esc(p.nationality)}` : ''}</small></span></div>`).join('');
 }
 async function submitPrediction(event) {
   event.preventDefault();
@@ -254,6 +346,38 @@ async function submitPrediction(event) {
   } catch (err) { notice(err.message, 'error'); }
   finally { btn.disabled = false; btn.innerHTML = 'Analyse match <span>↗</span>'; }
 }
+function saveUserPrediction() {
+  const homeId = $('homeTeam').value;
+  const awayId = $('awayTeam').value;
+  const homeTeam = state.teams.find(t => String(t.id) === String(homeId));
+  const awayTeam = state.teams.find(t => String(t.id) === String(awayId));
+  if (!homeId || !awayId || homeId === awayId) {
+    notice('Choose two different teams before saving your prediction.', 'error');
+    return;
+  }
+
+  const outcome = $('userOutcome').value;
+  const predHome = Math.max(0, Number($('userHomeScore').value) || 0);
+  const predAway = Math.max(0, Number($('userAwayScore').value) || 0);
+  const prediction = {
+    id: `${Date.now()}-${homeId}-${awayId}`,
+    competition: state.competition,
+    homeTeamId: homeId,
+    awayTeamId: awayId,
+    homeTeamName: teamName(homeTeam),
+    awayTeamName: teamName(awayTeam),
+    venue: $('venue').value,
+    userOutcome: outcome,
+    predictedHomeScore: predHome,
+    predictedAwayScore: predAway,
+    savedAt: new Date().toISOString()
+  };
+
+  state.userPredictions = [prediction, ...state.userPredictions].slice(0, 10);
+  saveUserPredictions();
+  renderUserPredictionTracker();
+  notice('Your prediction has been saved. The app will compare it with the final result once the match is finished.', 'success');
+}
 function valueToPremiumBar(percent) {
   const p = Math.max(0, Math.min(100, Number(percent) || 0));
   const low = '#d94f4f';
@@ -264,6 +388,253 @@ function valueToPremiumBar(percent) {
   return `linear-gradient(90deg, #d94f4f 0%, #d9a55a 22%, #7ad1a7 62%, ${high} 100%)`;
 }
 
+function getOutcomeLabel(scoreA, scoreB) {
+  if (scoreA > scoreB) return 'HOME';
+  if (scoreA < scoreB) return 'AWAY';
+  return 'DRAW';
+}
+function evaluateUserPrediction(prediction) {
+  const actualMatch = state.matches.find(match =>
+    match.status === 'FINISHED' &&
+    ((String(match.homeTeam?.id) === String(prediction.homeTeamId) && String(match.awayTeam?.id) === String(prediction.awayTeamId)) ||
+     (String(match.homeTeam?.id) === String(prediction.awayTeamId) && String(match.awayTeam?.id) === String(prediction.homeTeamId)))
+  );
+
+  if (!actualMatch) {
+    return {
+      ...prediction,
+      status: 'Pending',
+      outcome: 'Pending',
+      points: 0,
+      exactScore: false,
+      correctOutcome: false,
+      display: 'Waiting for final result'
+    };
+  }
+
+  const actualHome = Number(actualMatch.score?.fullTime?.home ?? 0);
+  const actualAway = Number(actualMatch.score?.fullTime?.away ?? 0);
+  const predictedHome = Number(prediction.predictedHomeScore ?? 0);
+  const predictedAway = Number(prediction.predictedAwayScore ?? 0);
+  const actualOutcome = getOutcomeLabel(actualHome, actualAway);
+  const predictedOutcome = prediction.userOutcome;
+  const exactScore = actualHome === predictedHome && actualAway === predictedAway;
+  const correctOutcome = actualOutcome === predictedOutcome;
+  let points = 0;
+
+  if (exactScore) points = 5;
+  else if (correctOutcome) points = 3;
+
+  return {
+    ...prediction,
+    actualHome,
+    actualAway,
+    actualOutcome,
+    status: actualMatch.status,
+    points,
+    exactScore,
+    correctOutcome,
+    display: exactScore ? 'Exact score' : correctOutcome ? 'Correct winner' : 'Off target'
+  };
+}
+function getCurrentStreak(predictions) {
+  const finished = predictions.filter(item => item.status === 'FINISHED').slice().reverse();
+  let streak = 0;
+  for (const item of finished) {
+    if (item.correctOutcome) streak += 1;
+    else break;
+  }
+  return streak;
+}
+function getLeaderboardEntries(predictions) {
+  const totalPoints = predictions.filter(item => item.status === 'FINISHED').reduce((sum, item) => sum + Number(item.points || 0), 0);
+  const currentStreak = getCurrentStreak(predictions);
+  const entries = [
+    { name: 'You', points: totalPoints, streak: currentStreak },
+    { name: 'A. Clarke', points: Math.max(14, totalPoints + 8), streak: 3 },
+    { name: 'K. Silva', points: Math.max(12, totalPoints + 5), streak: 2 },
+    { name: 'M. Reid', points: Math.max(9, totalPoints + 1), streak: 1 }
+  ].sort((a, b) => b.points - a.points);
+
+  return entries.map((entry, index) => ({ ...entry, rank: index + 1 }));
+}
+function generateInviteLink() {
+  const code = localStorage.getItem('predi-invite-code') || `predi-${Math.random().toString(36).slice(2, 8)}`;
+  localStorage.setItem('predi-invite-code', code);
+  const url = new URL(window.location.href);
+  url.searchParams.set('challenge', code);
+  return url.toString();
+}
+function renderInviteLink() {
+  const inviteLink = $('inviteLink');
+  if (!inviteLink) return;
+  const link = generateInviteLink();
+  inviteLink.href = link;
+  inviteLink.textContent = link.replace(/^https?:\/\//, '').replace(/\?.*$/, '');
+}
+async function copyInviteLink() {
+  const inviteLink = $('inviteLink');
+  if (!inviteLink) return;
+  const link = inviteLink.href || generateInviteLink();
+  try {
+    await navigator.clipboard.writeText(link);
+    const button = $('copyInviteLink');
+    if (button) {
+      const label = button.textContent;
+      button.textContent = 'Copied';
+      setTimeout(() => { button.textContent = label; }, 1400);
+    }
+    notice('Challenge link copied. Share it with a friend to compare predictions.', 'success');
+  } catch {
+    notice('Copy failed in this browser. You can still share the challenge URL manually.', 'error');
+  }
+}
+function renderUserPredictionTracker() {
+  const body = $('userPerformanceBody');
+  const leaderboard = $('userLeaderboard');
+  const pickCount = $('userPickCount');
+  const outcomeCount = $('userOutcomeCount');
+  const accuracy = $('userAccuracy');
+  const totalPointsEl = $('userTotalPoints');
+  const streakEl = $('userStreak');
+  const trackerTable = $('trackerLeaderboardTable');
+  const trackerRankValue = $('trackerRankValue');
+  const trackerBestStreakValue = $('trackerBestStreakValue');
+  const trackerPointsValue = $('trackerPointsValue');
+  const trackerSavedPicks = $('trackerSavedPicks');
+  const trackerCorrectCount = $('trackerCorrectCount');
+  const trackerAccuracyValue = $('trackerAccuracyValue');
+  const trackerTrendValue = $('trackerTrendValue');
+  const trackerPodium = $('trackerPodium');
+  const trackerFriendsList = $('trackerFriendsList');
+
+  if (!body || !leaderboard || !pickCount || !outcomeCount || !accuracy || !totalPointsEl || !streakEl) return;
+
+  if (!state.userPredictions.length) {
+    body.innerHTML = '<div class="empty-state">Save a prediction to track your result once the final whistle blows.</div>';
+    leaderboard.innerHTML = '<div class="tracker-empty">Leaderboard awaits your first match pick.</div>';
+    if (trackerTable) trackerTable.innerHTML = '<tr><td colspan="4">No leaderboard data yet.</td></tr>';
+    if (trackerPodium) trackerPodium.innerHTML = '<div class="podium-empty">Your top 3 will appear here after your first saved prediction.</div>';
+    if (trackerFriendsList) trackerFriendsList.innerHTML = '<div class="friend-empty">Invite a friend to begin the head-to-head challenge.</div>';
+    if (trackerRankValue) trackerRankValue.textContent = '—';
+    if (trackerBestStreakValue) trackerBestStreakValue.textContent = '0';
+    if (trackerPointsValue) trackerPointsValue.textContent = '0';
+    if (trackerSavedPicks) trackerSavedPicks.textContent = '0';
+    if (trackerCorrectCount) trackerCorrectCount.textContent = '0';
+    if (trackerAccuracyValue) trackerAccuracyValue.textContent = '0%';
+    if (trackerTrendValue) trackerTrendValue.textContent = 'steady';
+    pickCount.textContent = '0';
+    outcomeCount.textContent = '0';
+    totalPointsEl.textContent = '0';
+    streakEl.textContent = '0';
+    accuracy.textContent = '0%';
+    return;
+  }
+
+  const evaluated = state.userPredictions.map(evaluateUserPrediction);
+  const finished = evaluated.filter(item => item.status === 'FINISHED');
+  const correctOutcome = finished.filter(item => item.correctOutcome).length;
+  const exactScore = finished.filter(item => item.exactScore).length;
+  const totalPoints = finished.reduce((sum, item) => sum + Number(item.points || 0), 0);
+  const accuracyValue = finished.length ? Math.round((correctOutcome / finished.length) * 100) : 0;
+  const currentStreak = getCurrentStreak(evaluated);
+  const leaderboardEntries = getLeaderboardEntries(evaluated);
+  const userRank = leaderboardEntries.findIndex(entry => entry.name === 'You') + 1;
+  const bestStreak = leaderboardEntries.reduce((best, entry) => Math.max(best, Number(entry.streak || 0)), 0);
+  const trend = accuracyValue >= 70 ? 'hot' : accuracyValue >= 40 ? 'steady' : 'building';
+
+  pickCount.textContent = String(evaluated.length);
+  outcomeCount.textContent = `${correctOutcome} / ${finished.length || 0}`;
+  totalPointsEl.textContent = String(totalPoints);
+  streakEl.textContent = String(currentStreak);
+  accuracy.textContent = `${accuracyValue}%`;
+
+  if (trackerRankValue) trackerRankValue.textContent = userRank ? `#${userRank}` : '—';
+  if (trackerBestStreakValue) trackerBestStreakValue.textContent = String(bestStreak);
+  if (trackerPointsValue) trackerPointsValue.textContent = String(totalPoints);
+  if (trackerSavedPicks) trackerSavedPicks.textContent = String(evaluated.length);
+  if (trackerCorrectCount) trackerCorrectCount.textContent = String(correctOutcome);
+  if (trackerAccuracyValue) trackerAccuracyValue.textContent = `${accuracyValue}%`;
+  if (trackerTrendValue) trackerTrendValue.textContent = trend;
+
+  leaderboard.innerHTML = leaderboardEntries.map(entry => `
+    <div class="leaderboard-item ${entry.name === 'You' ? 'you' : ''}">
+      <span class="leaderboard-rank">#${entry.rank}</span>
+      <span class="leaderboard-name">${esc(entry.name)}</span>
+      <span class="leaderboard-streak">${entry.streak} streak</span>
+      <span class="leaderboard-points">${entry.points} pts</span>
+    </div>
+  `).join('');
+
+  if (trackerTable) {
+    trackerTable.innerHTML = leaderboardEntries.map(entry => `
+      <tr class="${entry.name === 'You' ? 'tracker-row-you' : ''}">
+        <td>#${entry.rank}</td>
+        <td>${esc(entry.name)}</td>
+        <td>${entry.streak}</td>
+        <td>${entry.points}</td>
+      </tr>
+    `).join('');
+  }
+
+  if (trackerPodium) {
+    const podiumEntries = leaderboardEntries.slice(0, 3);
+    const podiumOrder = [1, 0, 2];
+    trackerPodium.innerHTML = podiumOrder.map(slot => {
+      const entry = podiumEntries[slot];
+      if (!entry) return '';
+      const classes = ['podium-card'];
+      if (entry.rank === 1) classes.push('gold');
+      if (entry.rank === 2) classes.push('silver');
+      if (entry.rank === 3) classes.push('bronze');
+      if (entry.name === 'You') classes.push('you');
+      const heightClass = entry.rank === 1 ? 'large' : entry.rank === 2 ? 'medium' : 'small';
+      return `
+        <div class="${classes.join(' ')} ${heightClass}">
+          <span class="podium-rank">#${entry.rank}</span>
+          <strong>${esc(entry.name)}</strong>
+          <small>${entry.points} pts</small>
+        </div>
+      `;
+    }).join('');
+  }
+
+  if (trackerFriendsList) {
+    const compareEntries = leaderboardEntries.slice(0, 4);
+    const maxPoints = Math.max(...compareEntries.map(item => Number(item.points || 0)), 1);
+    trackerFriendsList.innerHTML = compareEntries.map(entry => {
+      const ratio = Math.max(10, (Number(entry.points || 0) / maxPoints) * 100);
+      return `
+        <div class="friend-row ${entry.name === 'You' ? 'me' : ''}">
+          <div class="friend-meta">
+            <span class="friend-name">${esc(entry.name)}</span>
+            <span class="friend-points">${entry.points} pts</span>
+          </div>
+          <div class="friend-bar">
+            <span style="width:${ratio}%"></span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  body.innerHTML = evaluated.slice(0, 5).map(item => {
+    const actualDisplay = item.actualHome !== undefined ? `${item.actualHome} – ${item.actualAway}` : 'Pending';
+    const label = item.status === 'FINISHED' ? `${item.display} • ${item.points} pts` : 'Pending';
+    return `
+      <div class="tracker-row">
+        <div class="tracker-team"><strong>${esc(item.homeTeamName)}</strong><span>vs</span><strong>${esc(item.awayTeamName)}</strong></div>
+        <div class="tracker-score"><span>Predicted</span><b>${item.predictedHomeScore} – ${item.predictedAwayScore}</b></div>
+        <div class="tracker-score"><span>Actual</span><b>${actualDisplay}</b></div>
+        <div class="tracker-badge ${item.status === 'FINISHED' ? (item.correctOutcome ? 'good' : 'bad') : ''}">${esc(label)}</div>
+      </div>
+    `;
+  }).join('');
+
+  if (exactScore) {
+    body.insertAdjacentHTML('beforeend', `<div class="tracker-highlight">Exact score hits: ${exactScore}</div>`);
+  }
+}
 function renderPrediction(data, home, away) {
   const p = data.probabilities;
   const rows = [ ['Home win',p.homeWin,'home'],['Draw',p.draw,'draw'],['Away win',p.awayWin,'away'] ];
@@ -282,6 +653,9 @@ function renderEvaluationMatrix(data, home, away) {
     $('overallAdvantageValue').textContent = '—';
     $('riskSummaryValue').textContent = '—';
     $('momentumValue').textContent = '—';
+    $('overallAdvantageValueSecondary').textContent = '—';
+    $('riskSummaryValueSecondary').textContent = '—';
+    $('momentumValueSecondary').textContent = '—';
     const cells = document.querySelectorAll('.heat-cell');
     cells.forEach(cell => cell.classList.remove('warm', 'cool', 'neutral'));
     return;
@@ -306,6 +680,9 @@ function renderEvaluationMatrix(data, home, away) {
   $('overallAdvantageValue').textContent = `${overallAdvantage}%`;
   $('riskSummaryValue').textContent = riskSummary;
   $('momentumValue').textContent = momentum;
+  $('overallAdvantageValueSecondary').textContent = `${overallAdvantage}%`;
+  $('riskSummaryValueSecondary').textContent = riskSummary;
+  $('momentumValueSecondary').textContent = momentum;
 
   const entries = [
     { label: 'Form profile', home: homeForm, away: awayForm, unit: '%', edge: homeForm >= awayForm ? 'Home' : 'Away' },
@@ -362,9 +739,19 @@ function searchHeadToHead(event) {
 }
 $('competitionSelect').addEventListener('change',loadCompetition);
 $('predictionForm').addEventListener('submit',submitPrediction);
+$('savePredictionBtn').addEventListener('click', saveUserPrediction);
 $('h2hForm').addEventListener('submit',searchHeadToHead);
-$('playerTeam').addEventListener('change',renderPlayers);
+if ($('playerTeam')) $('playerTeam').addEventListener('change',renderPlayers);
 $('refreshBtn').addEventListener('click',()=>{notice('Refreshing data…');loadCompetition();});
 document.querySelectorAll('[data-match-filter]').forEach(btn=>btn.addEventListener('click',()=>{state.filter=btn.dataset.matchFilter;document.querySelectorAll('[data-match-filter]').forEach(b=>b.classList.toggle('active',b===btn));renderFixtures();}));
 document.querySelectorAll('[data-top-player-filter]').forEach(btn=>btn.addEventListener('click',()=>{state.topPlayerFilter=btn.dataset.topPlayerFilter;document.querySelectorAll('[data-top-player-filter]').forEach(b=>b.classList.toggle('active',b===btn));renderTopScorers();}));
+document.querySelectorAll('.nav-link').forEach(link => {
+  link.addEventListener('click', (event) => {
+    event.preventDefault();
+    const view = link.dataset.view || 'overview';
+    setActiveView(view);
+    window.location.hash = `#${view}`;
+  });
+});
+setActiveView('overview');
 init();
