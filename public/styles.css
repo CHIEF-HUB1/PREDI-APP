@@ -222,3 +222,24 @@ button:disabled{cursor:wait;opacity:.72;filter:saturate(.7)}
   .tracker-result{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;width:100%}
   .tracker-badge{font-size:9px;padding:6px 8px;max-width:100%}
 }
+
+/* Requested tracker updates and mobile scroll stability */
+@media(max-width:700px){
+  body{background:none}
+  body::before{background:linear-gradient(rgba(3,11,8,.52),rgba(3,11,8,.52)),url('https://images.unsplash.com/photo-1518604666860-9ed391f76460?auto=format&fit=crop&w=1600&q=80') center top / auto 100vh no-repeat;position:fixed;inset:0;z-index:-2;will-change:transform}
+  .top-hero-visual{animation:none;transform:none;background-position:center center}
+}
+.username-settings{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:14px;padding:12px;border:1px solid rgba(153,210,178,.2);border-radius:12px;background:rgba(9,20,14,.38)}
+.username-settings label{font-size:11px;font-weight:700;color:#dff5e6}
+.username-settings input{min-width:150px;max-width:100%;padding:9px 10px;border:1px solid rgba(153,210,178,.35);border-radius:8px;background:rgba(5,14,9,.7);color:#f4fff7}
+.username-settings #usernameSaveStatus{font-size:10px;color:#a9e7bd}
+.prediction-list-heading{margin:20px 0 12px;padding-bottom:10px;border-bottom:1px solid rgba(153,210,178,.2)}
+.prediction-list-heading h3,.prediction-status-section>h3{margin:0;color:#f2fff6;font:600 15px 'Space Grotesk',sans-serif}
+.prediction-list-heading p{margin:5px 0 0}
+.prediction-status-section{margin:14px 0 22px}
+.prediction-status-section>h3{display:flex;align-items:center;gap:9px;margin-bottom:12px}
+.prediction-status-section>h3 span{display:inline-flex;min-width:22px;height:22px;align-items:center;justify-content:center;border-radius:999px;background:rgba(120,220,158,.15);color:#d9ffe6;font:700 11px 'DM Sans',sans-serif}
+.prediction-day-group{margin:12px 0 18px;padding:12px;border:1px solid rgba(153,210,178,.18);border-radius:12px;background:rgba(5,14,9,.22)}
+.prediction-day-heading{margin:0 0 10px;color:#bfe9cc;font-size:11px;letter-spacing:.04em}
+.prediction-day-group .tracker-row{margin:8px 0}
+@media(max-width:700px){.username-settings{align-items:stretch}.username-settings input{flex:1;min-width:130px}.prediction-day-group{padding:8px}.prediction-status-section>h3{font-size:14px}}
