@@ -187,3 +187,16 @@ button:disabled{cursor:wait;opacity:.72;filter:saturate(.7)}
  .tracker-workspace-grid .tracker-headline>div{min-width:0;padding:10px}
  .tracker-workspace-grid .tracker-headline strong{font-size:1.1rem}
 }
+
+/* Prediction tracker legibility and H2H explanation */
+.tracker-team,.tracker-team strong,.tracker-row .tracker-team strong,.user-performance-body,.tracker-row{color:#f1fff6}
+.tracker-team strong{color:#f5fff8!important;text-shadow:0 1px 2px rgba(0,0,0,.45)}
+.tracker-team span{color:#d1e6d9!important}
+.tracker-row{background:linear-gradient(110deg,rgba(17,43,30,.96),rgba(10,20,15,.92));border-color:rgba(151,221,176,.28)}
+.tracker-row .tracker-score,.tracker-row .tracker-score b{color:#e6f6ec}
+.h2h-explain-card{grid-column:1/-1}
+.h2h-mini-stats{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+.h2h-mini-stats span{display:flex;gap:8px;align-items:center;padding:8px 10px;border-radius:9px;background:rgba(18,50,34,.6);border:1px solid rgba(149,220,174,.2);color:#dff6e7;font-size:11px}
+.h2h-mini-stats strong{color:#fff;font-size:14px}
+.h2h-decision{padding:10px 12px;border-left:3px solid #7dd6a0;border-radius:0 8px 8px 0;background:rgba(34,100,64,.15)}
+.h2h-explain-card small{display:block;color:#b3cbbd;line-height:1.5;margin-top:8px}
