@@ -642,14 +642,56 @@ function renderUserPredictionTracker() {
 function renderPrediction(data, home, away) {
   const p = data.probabilities;
   const rows = [ ['Home win',p.homeWin,'home'],['Draw',p.draw,'draw'],['Away win',p.awayWin,'away'] ];
-  $('predictionResult').innerHTML = `<div class="prediction-title"><h3>${esc(teamName(home))} <span style="color:#9aa69d">vs</span> ${esc(teamName(away))}</h3><span>${esc(data.sampleSize.home)} & ${esc(data.sampleSize.away)} recent games</span></div><div class="probability-list">${rows.map(([label,val,cls]) => {
+  const hf = data.form.home, af = data.form.away;
+  const homeName = teamName(home), awayName = teamName(away);
+  const lean = p.homeWin > p.awayWin ? homeName : p.awayWin > p.homeWin ? awayName : 'neither team';
+  const scoringEdge = hf.goalsFor > af.goalsFor ? homeName : af.goalsFor > hf.goalsFor ? awayName : 'neither team';
+  const defenceEdge = hf.goalsAgainst < af.goalsAgainst ? homeName : af.goalsAgainst < hf.goalsAgainst ? awayName : 'neither team';
+  const homeRecord = `${hf.wins}W · ${hf.draws}D · ${hf.losses}L`;
+  const awayRecord = `${af.wins}W · ${af.draws}D · ${af.losses}L`;
+  const venueText = data.explanation?.venue === 'NEUTRAL' ? 'A neutral venue adjustment was applied.' :
+    data.explanation?.venue === 'AWAY' ? `${awayName} receives the model's home-venue adjustment.` :
+    `${homeName} receives the model's home-venue adjustment.`;
+  const squad = data.squadNews || {status:'unavailable',message:'Verified injury reports are not available from the connected feed.'};
+  const candidateMatches = (state.matches || []).filter(m => {
+    const pairMatches = String(m.homeTeam?.id) === String(home?.id) && String(m.awayTeam?.id) === String(away?.id);
+    const reverseMatches = String(m.homeTeam?.id) === String(away?.id) && String(m.awayTeam?.id) === String(home?.id);
+    const notStartedOrLive = ['SCHEDULED','TIMED','IN_PLAY','PAUSED'].includes(m.status);
+    return (pairMatches || reverseMatches) && notStartedOrLive;
+  }).sort((a,b) => {
+    const aUpcoming = ['SCHEDULED','TIMED'].includes(a.status) ? 1 : 0;
+    const bUpcoming = ['SCHEDULED','TIMED'].includes(b.status) ? 1 : 0;
+    return bUpcoming-aUpcoming || new Date(b.utcDate || 0)-new Date(a.utcDate || 0);
+  });
+  const lineupMatch = candidateMatches[0];
+  const lineupAvailable = Boolean(lineupMatch && (lineupMatch.homeTeam?.lineup?.length || lineupMatch.awayTeam?.lineup?.length));
+  const lineupsHtml = lineupAvailable ? [home,away].map(team => {
+    const teamIsHome = String(lineupMatch.homeTeam?.id) === String(team?.id);
+    const details = teamIsHome ? lineupMatch.homeTeam : lineupMatch.awayTeam;
+    const players = Array.isArray(details?.lineup) ? details.lineup : [];
+    const formation = details?.formation ? ` · ${esc(details.formation)}` : '';
+    return `<div class="lineup-team"><h5>${esc(teamName(team))}<small>${formation}</small></h5>${players.length ? `<ol>${players.map(player => `<li>${esc(player.name || 'Player')}${player.position ? ` <small>${esc(player.position)}</small>` : ''}</li>`).join('')}</ol>` : '<p>Starting XI not supplied.</p>'}</div>`;
+  }).join('') : '<p class="lineup-unavailable">Confirmed starting XIs are not available in the current match data yet. Check again closer to kick-off.</p>';
+  const lineupStatus = lineupAvailable ? 'Lineup data available' : 'Not announced / unavailable';
+  const excluded = (data.explanation?.excluded || ['Injuries and suspensions','Confirmed starting lineups','xG and market odds']).map(esc).join(' · ');
+  $('predictionResult').innerHTML = `<div class="prediction-title"><h3>${esc(homeName)} <span style="color:#9aa69d">vs</span> ${esc(awayName)}</h3><span>${esc(data.sampleSize.home)} & ${esc(data.sampleSize.away)} recent games</span></div><div class="probability-list">${rows.map(([label,val,cls]) => {
     const percent = Math.max(0, Math.min(100, val * 100));
     return `<div class="prob-row"><span>${label}</span><div class="prob-track"><div class="prob-fill ${cls}" style="width:${percent}%; background:${valueToPremiumBar(percent)}"></div></div><b>${Math.round(val * 100)}%</b></div>`;
-  }).join('')}</div><div class="prediction-meta"><div class="metric"><small>MOST LIKELY SCORE</small><b>${data.mostLikelyScore.home} – ${data.mostLikelyScore.away}</b></div><div class="metric"><small>EXPECTED GOALS A</small><b>${data.expectedGoals.home}</b></div><div class="metric"><small>EXPECTED GOALS B</small><b>${data.expectedGoals.away}</b></div></div><p class="model-note">${esc(data.note)}</p>`;
+  }).join('')}</div><div class="prediction-meta"><div class="metric"><small>MOST LIKELY SCORE</small><b>${data.mostLikelyScore.home} – ${data.mostLikelyScore.away}</b></div><div class="metric"><small>EXPECTED GOALS · ${esc(homeName)}</small><b>${data.expectedGoals.home}</b></div><div class="metric"><small>EXPECTED GOALS · ${esc(awayName)}</small><b>${data.expectedGoals.away}</b></div></div>
+  <section class="explain-panel" aria-label="Prediction explanation"><div class="explain-heading"><span class="eyebrow">MODEL EXPLAINED</span><h4>Why Predi leans toward ${esc(lean)}</h4><p>These are the actual inputs used for this estimate—not a guarantee of the result.</p></div>
+    <div class="explain-grid">
+      <article class="explain-card"><span class="explain-icon">↗</span><h5>Recent form</h5><div class="explain-team-row"><span>${esc(homeName)}</span><strong>${esc(homeRecord)}</strong></div><div class="explain-team-row"><span>${esc(awayName)}</span><strong>${esc(awayRecord)}</strong></div><p>The model uses up to ${Number(data.explanation?.sampleWindow || 10)} completed matches per club.</p></article>
+      <article class="explain-card"><span class="explain-icon">⚽</span><h5>Attack & defence</h5><p><strong>${esc(scoringEdge)}</strong> has the higher goals-scored average (${hf.goalsFor.toFixed(2)} vs ${af.goalsFor.toFixed(2)} per game). <strong>${esc(defenceEdge)}</strong> has conceded fewer goals per game (${hf.goalsAgainst.toFixed(2)} vs ${af.goalsAgainst.toFixed(2)}).</p></article>
+      <article class="explain-card"><span class="explain-icon">⌂</span><h5>Venue factor</h5><p>${esc(venueText)} Expected goals are adjusted using attack strength, opponent goals conceded, and venue.</p><div class="explain-team-row"><span>Expected goals · ${esc(homeName)}</span><strong>${data.expectedGoals.home}</strong></div><div class="explain-team-row"><span>Expected goals · ${esc(awayName)}</span><strong>${data.expectedGoals.away}</strong></div></article>
+    </div>
+    <details class="model-details"><summary>Model inputs, limitations & decision logic</summary><p>Predi estimates each team's expected goals from recent scoring, opponent goals conceded, the competition's average goals, and the selected venue. A Poisson score distribution is used to aggregate home-win, draw and away-win probabilities. The most likely score is the single scoreline with the highest model probability; it is not necessarily the most likely match outcome.</p><div class="excluded-list"><span class="excluded-title">Not included in this prediction</span><div>${excluded}</div></div><p class="model-caveat">A high win probability is not certainty. This baseline model is not yet calibrated against a large out-of-sample dataset.</p></details>
+  </section>
+  <section class="squad-panel" aria-label="Injuries and lineups"><div class="squad-heading"><div><span class="eyebrow">TEAM NEWS</span><h4>Injuries & lineups</h4></div><span class="data-status ${lineupAvailable ? 'available' : 'unavailable'}">${esc(lineupStatus)}</span></div><div class="squad-status-grid"><div><span>Injuries / suspensions</span><strong>Not supplied by feed</strong></div><div><span>Starting XI</span><strong>${lineupAvailable ? 'Available below' : 'Not available yet'}</strong></div></div><div class="lineups-grid">${lineupsHtml}</div><small>${esc(squad.message)} Lineup data is shown only when it exists in the connected match feed; it does not currently alter the calculated probabilities.</small></section>
+  <p class="model-note">${esc(data.note)}</p>`;
   $('evaluationMatrix').hidden = false;
   renderEvaluationMatrix(data, home, away);
   $('predictionResult').hidden = false;
-  $('predictionResult').scrollIntoView({behavior:'smooth',block:'nearest'});
+  $('predictionResult').scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'nearest'});
 }
 function renderEvaluationMatrix(data, home, away) {
   if (!data || !home || !away) {
