@@ -730,6 +730,7 @@ function renderUserPredictionTracker() {
     <section class="prediction-status-section"><h3>Completed matches <span>${completedPredictions.length}</span></h3>${renderPredictionGroup(completedPredictions)}</section>
   `;
 
+  if (exactScore) {
     body.insertAdjacentHTML('beforeend', `<div class="tracker-highlight">Exact score hits: ${exactScore}</div>`);
   }
 }
