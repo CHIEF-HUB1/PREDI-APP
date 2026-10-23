@@ -652,7 +652,26 @@ function renderPrediction(data, home, away) {
   const venueText = data.explanation?.venue === 'NEUTRAL' ? 'A neutral venue adjustment was applied.' :
     data.explanation?.venue === 'AWAY' ? `${awayName} receives the model's home-venue adjustment.` :
     `${homeName} receives the model's home-venue adjustment.`;
-  const squad = data.squadNews || {status:'unavailable',message:'Verified injury reports and lineups are not connected to this model yet.'};
+  const squad = data.squadNews || {status:'unavailable',message:'Verified injury reports are not available from the connected feed.'};
+  const candidateMatches = (state.matches || []).filter(m => {
+    const pairMatches = String(m.homeTeam?.id) === String(home?.id) && String(m.awayTeam?.id) === String(away?.id);
+    const reverseMatches = String(m.homeTeam?.id) === String(away?.id) && String(m.awayTeam?.id) === String(home?.id);
+    return pairMatches || reverseMatches;
+  }).sort((a,b) => {
+    const aUpcoming = ['SCHEDULED','TIMED'].includes(a.status) ? 1 : 0;
+    const bUpcoming = ['SCHEDULED','TIMED'].includes(b.status) ? 1 : 0;
+    return bUpcoming-aUpcoming || new Date(b.utcDate || 0)-new Date(a.utcDate || 0);
+  });
+  const lineupMatch = candidateMatches[0];
+  const lineupAvailable = Boolean(lineupMatch && (lineupMatch.homeTeam?.lineup?.length || lineupMatch.awayTeam?.lineup?.length));
+  const lineupsHtml = lineupAvailable ? [home,away].map(team => {
+    const teamIsHome = String(lineupMatch.homeTeam?.id) === String(team?.id);
+    const details = teamIsHome ? lineupMatch.homeTeam : lineupMatch.awayTeam;
+    const players = Array.isArray(details?.lineup) ? details.lineup : [];
+    const formation = details?.formation ? ` · ${esc(details.formation)}` : '';
+    return `<div class="lineup-team"><h5>${esc(teamName(team))}<small>${formation}</small></h5>${players.length ? `<ol>${players.map(player => `<li>${esc(player.name || 'Player')}${player.position ? ` <small>${esc(player.position)}</small>` : ''}</li>`).join('')}</ol>` : '<p>Starting XI not supplied.</p>'}</div>`;
+  }).join('') : '<p class="lineup-unavailable">Confirmed starting XIs are not available in the current match data yet. Check again closer to kick-off.</p>';
+  const lineupStatus = lineupAvailable ? 'Lineup data available' : 'Not announced / unavailable';
   const excluded = (data.explanation?.excluded || ['Injuries and suspensions','Confirmed starting lineups','xG and market odds']).map(esc).join(' · ');
   $('predictionResult').innerHTML = `<div class="prediction-title"><h3>${esc(homeName)} <span style="color:#9aa69d">vs</span> ${esc(awayName)}</h3><span>${esc(data.sampleSize.home)} & ${esc(data.sampleSize.away)} recent games</span></div><div class="probability-list">${rows.map(([label,val,cls]) => {
     const percent = Math.max(0, Math.min(100, val * 100));
@@ -666,7 +685,7 @@ function renderPrediction(data, home, away) {
     </div>
     <details class="model-details"><summary>Model inputs, limitations & decision logic</summary><p>Predi estimates each team's expected goals from recent scoring, opponent goals conceded, the competition's average goals, and the selected venue. A Poisson score distribution is used to aggregate home-win, draw and away-win probabilities. The most likely score is the single scoreline with the highest model probability; it is not necessarily the most likely match outcome.</p><div class="excluded-list"><span class="excluded-title">Not included in this prediction</span><div>${excluded}</div></div><p class="model-caveat">A high win probability is not certainty. This baseline model is not yet calibrated against a large out-of-sample dataset.</p></details>
   </section>
-  <section class="squad-panel" aria-label="Injuries and lineups"><div class="squad-heading"><div><span class="eyebrow">TEAM NEWS</span><h4>Injuries & lineups</h4></div><span class="data-status unavailable">Data not connected</span></div><p>${esc(squad.message)}</p><div class="squad-status-grid"><div><span>Injuries / suspensions</span><strong>Unavailable</strong></div><div><span>Starting XI</span><strong>Unavailable</strong></div></div><small>Predi will not guess player availability. These factors currently do not change the model's percentages.</small></section>
+  <section class="squad-panel" aria-label="Injuries and lineups"><div class="squad-heading"><div><span class="eyebrow">TEAM NEWS</span><h4>Injuries & lineups</h4></div><span class="data-status ${lineupAvailable ? 'available' : 'unavailable'}">${esc(lineupStatus)}</span></div><div class="squad-status-grid"><div><span>Injuries / suspensions</span><strong>Not supplied by feed</strong></div><div><span>Starting XI</span><strong>${lineupAvailable ? 'Available below' : 'Not available yet'}</strong></div></div><div class="lineups-grid">${lineupsHtml}</div><small>${esc(squad.message)} Lineup data is shown only when it exists in the connected match feed; it does not currently alter the calculated probabilities.</small></section>
   <p class="model-note">${esc(data.note)}</p>`;
   $('evaluationMatrix').hidden = false;
   renderEvaluationMatrix(data, home, away);
