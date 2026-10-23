@@ -336,7 +336,7 @@ async function submitPrediction(event) {
   event.preventDefault();
   const homeId = $('homeTeam').value, awayId = $('awayTeam').value;
   if (!homeId || !awayId || homeId === awayId) { notice('Choose two different teams to make a prediction.', 'error'); return; }
-  const btn = $('predictBtn'); btn.disabled = true; btn.textContent = 'Analysing recent form…';
+  const btn = $('predictBtn'); btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = 'Analysing recent form…';
   try {
     const params = new URLSearchParams({competition:state.competition,homeTeamId:homeId,awayTeamId:awayId,venue:$('venue').value});
     const result = await api(`/api/predict?${params}`);
@@ -344,7 +344,7 @@ async function submitPrediction(event) {
     renderPrediction(result, homeTeam, awayTeam);
     notice('Prediction generated from the available completed match data.', 'success');
   } catch (err) { notice(err.message, 'error'); }
-  finally { btn.disabled = false; btn.innerHTML = 'Analyse match <span>↗</span>'; }
+  finally { btn.disabled = false; btn.removeAttribute('aria-busy'); btn.innerHTML = 'Analyse match <span>↗</span>'; }
 }
 function saveUserPrediction() {
   const homeId = $('homeTeam').value;
@@ -396,9 +396,16 @@ function getOutcomeLabel(scoreA, scoreB) {
 function evaluateUserPrediction(prediction) {
   const actualMatch = state.matches.find(match =>
     match.status === 'FINISHED' &&
-    ((String(match.homeTeam?.id) === String(prediction.homeTeamId) && String(match.awayTeam?.id) === String(prediction.awayTeamId)) ||
-     (String(match.homeTeam?.id) === String(prediction.awayTeamId) && String(match.awayTeam?.id) === String(prediction.homeTeamId)))
+    String(match.homeTeam?.id) === String(prediction.homeTeamId) &&
+    String(match.awayTeam?.id) === String(prediction.awayTeamId)
+  ) || state.matches.find(match =>
+    match.status === 'FINISHED' &&
+    String(match.homeTeam?.id) === String(prediction.awayTeamId) &&
+    String(match.awayTeam?.id) === String(prediction.homeTeamId)
   );
+  const reversedFixture = Boolean(actualMatch &&
+    String(actualMatch.homeTeam?.id) === String(prediction.awayTeamId) &&
+    String(actualMatch.awayTeam?.id) === String(prediction.homeTeamId));
 
   if (!actualMatch) {
     return {
@@ -412,8 +419,11 @@ function evaluateUserPrediction(prediction) {
     };
   }
 
-  const actualHome = Number(actualMatch.score?.fullTime?.home ?? 0);
-  const actualAway = Number(actualMatch.score?.fullTime?.away ?? 0);
+  const fixtureHome = Number(actualMatch.score?.fullTime?.home ?? 0);
+  const fixtureAway = Number(actualMatch.score?.fullTime?.away ?? 0);
+  // Compare in the same team order the user saved, even if the API fixture is reversed.
+  const actualHome = reversedFixture ? fixtureAway : fixtureHome;
+  const actualAway = reversedFixture ? fixtureHome : fixtureAway;
   const predictedHome = Number(prediction.predictedHomeScore ?? 0);
   const predictedAway = Number(prediction.predictedAwayScore ?? 0);
   const actualOutcome = getOutcomeLabel(actualHome, actualAway);
@@ -449,14 +459,8 @@ function getCurrentStreak(predictions) {
 function getLeaderboardEntries(predictions) {
   const totalPoints = predictions.filter(item => item.status === 'FINISHED').reduce((sum, item) => sum + Number(item.points || 0), 0);
   const currentStreak = getCurrentStreak(predictions);
-  const entries = [
-    { name: 'You', points: totalPoints, streak: currentStreak },
-    { name: 'A. Clarke', points: Math.max(14, totalPoints + 8), streak: 3 },
-    { name: 'K. Silva', points: Math.max(12, totalPoints + 5), streak: 2 },
-    { name: 'M. Reid', points: Math.max(9, totalPoints + 1), streak: 1 }
-  ].sort((a, b) => b.points - a.points);
-
-  return entries.map((entry, index) => ({ ...entry, rank: index + 1 }));
+  // Keep this honest: predictions are stored locally, so there is no shared leaderboard.
+  return [{ name: 'You', points: totalPoints, streak: currentStreak, rank: '—' }];
 }
 function generateInviteLink() {
   const code = localStorage.getItem('predi-invite-code') || `predi-${Math.random().toString(36).slice(2, 8)}`;
@@ -539,7 +543,7 @@ function renderUserPredictionTracker() {
   const accuracyValue = finished.length ? Math.round((correctOutcome / finished.length) * 100) : 0;
   const currentStreak = getCurrentStreak(evaluated);
   const leaderboardEntries = getLeaderboardEntries(evaluated);
-  const userRank = leaderboardEntries.findIndex(entry => entry.name === 'You') + 1;
+  const userRank = leaderboardEntries.some(entry => entry.name === 'You') ? 'Local' : '—';
   const bestStreak = leaderboardEntries.reduce((best, entry) => Math.max(best, Number(entry.streak || 0)), 0);
   const trend = accuracyValue >= 70 ? 'hot' : accuracyValue >= 40 ? 'steady' : 'building';
 
@@ -549,7 +553,7 @@ function renderUserPredictionTracker() {
   streakEl.textContent = String(currentStreak);
   accuracy.textContent = `${accuracyValue}%`;
 
-  if (trackerRankValue) trackerRankValue.textContent = userRank ? `#${userRank}` : '—';
+  if (trackerRankValue) trackerRankValue.textContent = userRank === 'Local' ? 'Local' : '—';
   if (trackerBestStreakValue) trackerBestStreakValue.textContent = String(bestStreak);
   if (trackerPointsValue) trackerPointsValue.textContent = String(totalPoints);
   if (trackerSavedPicks) trackerSavedPicks.textContent = String(evaluated.length);
