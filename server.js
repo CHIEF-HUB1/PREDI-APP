@@ -202,11 +202,26 @@ app.get('/api/predict', async (req, res) => {
       if (h > a) pHome += p; else if (h === a) pDraw += p; else pAway += p;
       if (p > best.p) best = { p, home: h, away: a };
     }
+    const homeFormSummary = { goalsFor: Number(home.goalsFor.toFixed(2)), goalsAgainst: Number(home.goalsAgainst.toFixed(2)), wins: home.wins, draws: home.draws, losses: home.losses };
+    const awayFormSummary = { goalsFor: Number(away.goalsFor.toFixed(2)), goalsAgainst: Number(away.goalsAgainst.toFixed(2)), wins: away.wins, draws: away.draws, losses: away.losses };
     res.json({ competition: getComp(code), probabilities: { homeWin: pHome / total, draw: pDraw / total, awayWin: pAway / total },
       expectedGoals: { home: Number(lambdaHome.toFixed(2)), away: Number(lambdaAway.toFixed(2)) },
       mostLikelyScore: { home: best.home, away: best.away }, sampleSize: { home: home.games, away: away.games },
-      form: { home: { goalsFor: Number(home.goalsFor.toFixed(2)), goalsAgainst: Number(home.goalsAgainst.toFixed(2)), wins: home.wins, draws: home.draws, losses: home.losses }, away: { goalsFor: Number(away.goalsFor.toFixed(2)), goalsAgainst: Number(away.goalsAgainst.toFixed(2)), wins: away.wins, draws: away.draws, losses: away.losses } },
-      note: 'Estimates are based on up to 10 recent completed matches per team and a Poisson goal model. They are not guarantees and do not include injuries, lineups, xG or betting-market odds.' });
+      form: { home: homeFormSummary, away: awayFormSummary },
+      explanation: {
+        leagueAverageGoals: Number(leagueAvgFor.toFixed(2)),
+        venue: venue,
+        venueMultipliers: { home: homeBoost, away: awayBoost },
+        attackStrength: { home: Number(homeAttack.toFixed(2)), away: Number(awayAttack.toFixed(2)) },
+        defensiveConcession: { home: Number(homeDefence.toFixed(2)), away: Number(awayDefence.toFixed(2)) },
+        sampleWindow: 10,
+        model: 'Independent Poisson goal model',
+        included: ['Last up to 10 completed matches', 'Average goals scored and conceded', 'Competition scoring baseline', 'Selected venue adjustment'],
+        excluded: ['Verified injuries and suspensions', 'Confirmed starting lineups', 'Expected goals (xG)', 'Rest days and travel', 'Betting-market odds']
+      },
+      squadNews: { status: 'unavailable', provider: 'football-data.org integration', injuries: null, lineups: null,
+        message: 'The current connected data feed does not provide verified injury reports or confirmed starting lineups to this app. Squad news is not included in these probabilities.' },
+      note: 'Estimates are based on up to 10 recent completed matches per team and a Poisson goal model. They are not guarantees.' });
   } catch (err) { sendApiError(res, err); }
 });
 
