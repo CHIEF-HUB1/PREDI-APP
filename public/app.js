@@ -346,6 +346,50 @@ async function submitPrediction(event) {
   } catch (err) { notice(err.message, 'error'); }
   finally { btn.disabled = false; btn.removeAttribute('aria-busy'); btn.innerHTML = 'Analyse match <span>↗</span>'; }
 }
+function isPredictionLocked(prediction) {
+  if (!prediction) return false;
+  const lockedStatuses = ['IN_PLAY', 'PAUSED', 'FINISHED'];
+  let match = prediction.matchId != null
+    ? (state.matches || []).find(item => String(item.id) === String(prediction.matchId))
+    : null;
+  if (!match && prediction.homeTeamId != null && prediction.awayTeamId != null) {
+    if (prediction.matchDate) {
+      match = (state.matches || []).find(item =>
+        String(item.homeTeam?.id) === String(prediction.homeTeamId) &&
+        String(item.awayTeam?.id) === String(prediction.awayTeamId) &&
+        Math.abs(new Date(item.utcDate || 0).getTime() - new Date(prediction.matchDate).getTime()) < 36 * 60 * 60 * 1000
+      );
+    }
+    if (!match) {
+      match = (state.matches || []).filter(item =>
+        String(item.homeTeam?.id) === String(prediction.homeTeamId) &&
+        String(item.awayTeam?.id) === String(prediction.awayTeamId) &&
+        ['SCHEDULED', 'TIMED', 'IN_PLAY', 'PAUSED', 'FINISHED'].includes(item.status)
+      ).sort((a, b) => new Date(a.utcDate || 0) - new Date(b.utcDate || 0))[0];
+    }
+  }
+  if (match && lockedStatuses.includes(match.status)) return true;
+  const kickoff = prediction.matchDate || match?.utcDate;
+  return Boolean(kickoff && new Date(kickoff).getTime() <= Date.now());
+}
+
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-delete-prediction]');
+  if (!button) return;
+  const id = button.getAttribute('data-delete-prediction');
+  const prediction = state.userPredictions.find(item => String(item.id) === String(id));
+  if (!prediction) return;
+  if (isPredictionLocked(prediction) || evaluateUserPrediction(prediction).status === 'FINISHED') {
+    notice('This prediction is locked because the match has started.', 'error');
+    renderUserPredictionTracker();
+    return;
+  }
+  state.userPredictions = state.userPredictions.filter(item => String(item.id) !== String(id));
+  saveUserPredictions();
+  renderUserPredictionTracker();
+  notice('Prediction deleted.', 'success');
+});
+
 function saveUserPrediction() {
   const homeId = $('homeTeam').value;
   const awayId = $('awayTeam').value;
@@ -366,6 +410,26 @@ function saveUserPrediction() {
     String(match.awayTeam?.id) === String(awayId) &&
     (!match.utcDate || new Date(match.utcDate) >= new Date(savedAt))
   ).sort((a,b) => new Date(a.utcDate || 0) - new Date(b.utcDate || 0))[0];
+  const startedFixture = (state.matches || []).find(match =>
+    ['IN_PLAY', 'PAUSED'].includes(match.status) &&
+    String(match.homeTeam?.id) === String(homeId) &&
+    String(match.awayTeam?.id) === String(awayId)
+  );
+  if (startedFixture) {
+    notice('This match has already started. Predictions are locked at kickoff.', 'error');
+    return;
+  }
+  if (upcomingFixture && new Date(upcomingFixture.utcDate || 0).getTime() <= Date.now()) {
+    notice('This match has already started. Predictions are locked at kickoff.', 'error');
+    return;
+  }
+  const alreadySavedForMatch = upcomingFixture && state.userPredictions.some(item =>
+    String(item.matchId) === String(upcomingFixture.id) && item.matchId != null
+  );
+  if (alreadySavedForMatch) {
+    notice('You already have a saved prediction for this match. Delete it before kickoff if you want to replace it.', 'error');
+    return;
+  }
   const prediction = {
     id: `${Date.now()}-${homeId}-${awayId}`,
     matchId: upcomingFixture?.id ?? null,
@@ -382,7 +446,7 @@ function saveUserPrediction() {
     savedAt
   };
 
-  state.userPredictions = [prediction, ...state.userPredictions].slice(0, 10);
+  state.userPredictions = [prediction, ...state.userPredictions];
   saveUserPredictions();
   renderUserPredictionTracker();
   notice('Your prediction has been saved. The app will compare it with the final result once the match is finished.', 'success');
@@ -624,15 +688,16 @@ function renderUserPredictionTracker() {
     }).join('');
   }
 
-  body.innerHTML = evaluated.slice(0, 5).map(item => {
+  body.innerHTML = evaluated.map(item => {
     const actualDisplay = item.actualHome !== undefined ? `${item.actualHome} – ${item.actualAway}` : 'Pending';
     const label = item.status === 'FINISHED' ? `${item.display} • ${item.points} pts` : 'Pending';
+    const locked = isPredictionLocked(item) || item.status === 'FINISHED';
     return `
       <div class="tracker-row">
         <div class="tracker-team"><strong>${esc(item.homeTeamName)}</strong><span>vs</span><strong>${esc(item.awayTeamName)}</strong></div>
         <div class="tracker-score"><span>Predicted</span><b>${item.predictedHomeScore} – ${item.predictedAwayScore}</b></div>
         <div class="tracker-score"><span>Actual</span><b>${actualDisplay}</b></div>
-        <div class="tracker-badge ${item.status === 'FINISHED' ? (item.correctOutcome ? 'good' : 'bad') : ''}">${esc(label)}</div>
+        <div class="tracker-result"><div class="tracker-badge ${item.status === 'FINISHED' ? (item.correctOutcome ? 'good' : 'bad') : ''}">${esc(label)}</div>${locked ? '<span class="prediction-locked">Locked</span>' : `<button type="button" class="delete-prediction" data-delete-prediction="${esc(item.id)}">Delete</button>`}</div>
       </div>
     `;
   }).join('');

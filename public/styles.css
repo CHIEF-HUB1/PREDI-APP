@@ -200,3 +200,25 @@ button:disabled{cursor:wait;opacity:.72;filter:saturate(.7)}
 .h2h-mini-stats strong{color:#fff;font-size:14px}
 .h2h-decision{padding:10px 12px;border-left:3px solid #7dd6a0;border-radius:0 8px 8px 0;background:rgba(34,100,64,.15)}
 .h2h-explain-card small{display:block;color:#b3cbbd;line-height:1.5;margin-top:8px}
+
+
+/* Prediction tracker: keep outcome labels and actions clear on small screens. */
+.tracker-row{grid-template-columns:minmax(0,1.6fr) minmax(75px,.8fr) minmax(75px,.8fr) minmax(0,1.1fr)}
+.tracker-row>*{min-width:0}
+.tracker-team{flex-wrap:wrap;overflow-wrap:anywhere}
+.tracker-team strong{overflow-wrap:anywhere}
+.tracker-score{min-width:0}
+.tracker-score b{white-space:normal;overflow-wrap:anywhere}
+.tracker-result{display:flex;flex-direction:column;align-items:flex-end;gap:6px;min-width:0}
+.tracker-badge{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.25;text-align:center;letter-spacing:.03em}
+.delete-prediction{border:1px solid rgba(248,151,151,.4);border-radius:7px;padding:5px 9px;background:rgba(150,42,42,.18);color:#ffd6d6;font-size:10px;font-weight:700}
+.delete-prediction:hover{background:rgba(180,53,53,.32)}
+.prediction-locked{font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#c9d5ce}
+@media(max-width:700px){
+  .tracker-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:12px}
+  .tracker-team{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:11px}
+  .tracker-score{min-width:0}
+  .tracker-score b{font-size:12px;white-space:normal;overflow-wrap:anywhere}
+  .tracker-result{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;width:100%}
+  .tracker-badge{font-size:9px;padding:6px 8px;max-width:100%}
+}
