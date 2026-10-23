@@ -86,6 +86,15 @@ The selector lists Premier League, La Liga, Bundesliga, Serie A, Ligue 1, Primei
 
 This is a baseline model, not a proven high-accuracy betting model. It does not yet include expected goals (xG), injuries, confirmed starting lineups, rest days, team-specific home/away histories, odds or model calibration. Probabilities should be evaluated against actual future results before making any claims about accuracy.
 
+## Premium match analysis and team news
+
+- Prediction results explain the inputs used by the model: recent results, goals scored and conceded, competition scoring baseline, venue adjustment, expected goals and Poisson outcome probabilities.
+- The most likely scoreline is the single scoreline with the highest model probability; it is not the same thing as the most likely match outcome.
+- Starting lineups are displayed only when the selected upcoming/live match record contains lineup data. Availability can vary by match and API plan.
+- Verified injury and suspension reports are not currently connected. The interface marks them as unavailable rather than guessing. Injury data would require a compatible additional data provider/API plan and server-side integration.
+- Current squad news does not change the model probabilities. The prediction model still excludes injuries, lineups, xG, rest/travel and market odds until those factors are integrated and validated.
+- On phones, the main navigation moves to a fixed bottom bar and wide tables can scroll horizontally.
+
 ## Important implementation notes
 
 - Local manually logged results are saved in your browser only; they do not update the API or the model in this version.
