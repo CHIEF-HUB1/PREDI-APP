@@ -220,7 +220,7 @@ app.get('/api/predict', async (req, res) => {
         excluded: ['Verified injuries and suspensions', 'Confirmed starting lineups', 'Expected goals (xG)', 'Rest days and travel', 'Betting-market odds']
       },
       squadNews: { status: 'unavailable', provider: 'football-data.org integration', injuries: null, lineups: null,
-        message: 'The current connected data feed does not provide verified injury reports or confirmed starting lineups to this app. Squad news is not included in these probabilities.' },
+        message: 'The current connected data feed does not provide verified injury reports. Starting-lineup data may be available match by match when the provider supplies it. Squad news is not included in these probabilities.' },
       note: 'Estimates are based on up to 10 recent completed matches per team and a Poisson goal model. They are not guarantees.' });
   } catch (err) { sendApiError(res, err); }
 });
