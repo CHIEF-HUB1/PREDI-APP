@@ -58,6 +58,14 @@ To stop the server, press `Ctrl + C` in the terminal.
 
 ## 6. First test
 
+Run the built-in syntax check before starting or deploying changes:
+
+```powershell
+npm run check
+```
+
+This checks the server and browser JavaScript for syntax errors. It does not replace testing the live data provider and user flows.
+
 1. Check the sidebar says **Live data connected**.
 2. Select a competition from the competition dropdown.
 3. Wait for the team list, fixtures and standings to load.
@@ -81,6 +89,8 @@ This is a baseline model, not a proven high-accuracy betting model. It does not 
 ## Important implementation notes
 
 - Local manually logged results are saved in your browser only; they do not update the API or the model in this version.
+- The tracker is a personal browser-only record, not a shared online leaderboard. The interface no longer presents invented competitor scores.
+- When a saved prediction is compared with a finished fixture, the score is aligned to the saved home/away team order before scoring.
 - Squad information is shown only when the API includes it in the response. Player names/statistics are not fabricated when unavailable.
 - API responses are cached in memory for 10 minutes to reduce calls. Restarting the server clears the cache.
 - The current version does not have user accounts or a shared database. Each browser has its own local match log.
