@@ -359,8 +359,17 @@ function saveUserPrediction() {
   const outcome = $('userOutcome').value;
   const predHome = Math.max(0, Number($('userHomeScore').value) || 0);
   const predAway = Math.max(0, Number($('userAwayScore').value) || 0);
+  const savedAt = new Date().toISOString();
+  const upcomingFixture = (state.matches || []).filter(match =>
+    ['SCHEDULED','TIMED'].includes(match.status) &&
+    String(match.homeTeam?.id) === String(homeId) &&
+    String(match.awayTeam?.id) === String(awayId) &&
+    (!match.utcDate || new Date(match.utcDate) >= new Date(savedAt))
+  ).sort((a,b) => new Date(a.utcDate || 0) - new Date(b.utcDate || 0))[0];
   const prediction = {
     id: `${Date.now()}-${homeId}-${awayId}`,
+    matchId: upcomingFixture?.id ?? null,
+    matchDate: upcomingFixture?.utcDate ?? null,
     competition: state.competition,
     homeTeamId: homeId,
     awayTeamId: awayId,
@@ -370,7 +379,7 @@ function saveUserPrediction() {
     userOutcome: outcome,
     predictedHomeScore: predHome,
     predictedAwayScore: predAway,
-    savedAt: new Date().toISOString()
+    savedAt
   };
 
   state.userPredictions = [prediction, ...state.userPredictions].slice(0, 10);
@@ -394,57 +403,50 @@ function getOutcomeLabel(scoreA, scoreB) {
   return 'DRAW';
 }
 function evaluateUserPrediction(prediction) {
-  const actualMatch = state.matches.find(match =>
-    match.status === 'FINISHED' &&
-    String(match.homeTeam?.id) === String(prediction.homeTeamId) &&
-    String(match.awayTeam?.id) === String(prediction.awayTeamId)
-  ) || state.matches.find(match =>
-    match.status === 'FINISHED' &&
-    String(match.homeTeam?.id) === String(prediction.awayTeamId) &&
-    String(match.awayTeam?.id) === String(prediction.homeTeamId)
-  );
-  const reversedFixture = Boolean(actualMatch &&
-    String(actualMatch.homeTeam?.id) === String(prediction.awayTeamId) &&
-    String(actualMatch.awayTeam?.id) === String(prediction.homeTeamId));
+  // Prefer the exact scheduled fixture saved with the pick. Never score a future pick
+  // against an older meeting between the same clubs.
+  let actualMatch = prediction.matchId != null
+    ? state.matches.find(match => String(match.id) === String(prediction.matchId) && match.status === 'FINISHED')
+    : null;
+
+  // Backward compatibility for picks saved before match IDs were stored.
+  if (!actualMatch && !prediction.matchId) {
+    actualMatch = state.matches.find(match =>
+      match.status === 'FINISHED' &&
+      String(match.homeTeam?.id) === String(prediction.homeTeamId) &&
+      String(match.awayTeam?.id) === String(prediction.awayTeamId) &&
+      (!prediction.matchDate || Math.abs(new Date(match.utcDate || 0) - new Date(prediction.matchDate)) < 36 * 60 * 60 * 1000)
+    ) || null;
+  }
 
   if (!actualMatch) {
     return {
       ...prediction,
-      status: 'Pending',
+      status: 'PENDING',
       outcome: 'Pending',
       points: 0,
       exactScore: false,
       correctOutcome: false,
-      display: 'Waiting for final result'
+      display: 'Pending · awaiting final score'
     };
   }
 
-  const fixtureHome = Number(actualMatch.score?.fullTime?.home ?? 0);
-  const fixtureAway = Number(actualMatch.score?.fullTime?.away ?? 0);
-  // Compare in the same team order the user saved, even if the API fixture is reversed.
-  const actualHome = reversedFixture ? fixtureAway : fixtureHome;
-  const actualAway = reversedFixture ? fixtureHome : fixtureAway;
+  const actualHome = Number(actualMatch.score?.fullTime?.home);
+  const actualAway = Number(actualMatch.score?.fullTime?.away);
+  if (!Number.isFinite(actualHome) || !Number.isFinite(actualAway)) {
+    return {...prediction,status:'PENDING',outcome:'Pending',points:0,exactScore:false,correctOutcome:false,display:'Pending · final score unavailable'};
+  }
   const predictedHome = Number(prediction.predictedHomeScore ?? 0);
   const predictedAway = Number(prediction.predictedAwayScore ?? 0);
   const actualOutcome = getOutcomeLabel(actualHome, actualAway);
   const predictedOutcome = prediction.userOutcome;
   const exactScore = actualHome === predictedHome && actualAway === predictedAway;
   const correctOutcome = actualOutcome === predictedOutcome;
-  let points = 0;
-
-  if (exactScore) points = 5;
-  else if (correctOutcome) points = 3;
-
+  const points = exactScore ? 5 : correctOutcome ? 3 : 0;
   return {
-    ...prediction,
-    actualHome,
-    actualAway,
-    actualOutcome,
-    status: actualMatch.status,
-    points,
-    exactScore,
-    correctOutcome,
-    display: exactScore ? 'Exact score' : correctOutcome ? 'Correct winner' : 'Off target'
+    ...prediction, actualHome, actualAway, actualOutcome, status:'FINISHED',
+    points, exactScore, correctOutcome,
+    display: exactScore ? 'Exact score' : correctOutcome ? 'Correct outcome' : 'Incorrect outcome'
   };
 }
 function getCurrentStreak(predictions) {
@@ -663,6 +665,32 @@ function renderPrediction(data, home, away) {
     const bUpcoming = ['SCHEDULED','TIMED'].includes(b.status) ? 1 : 0;
     return bUpcoming-aUpcoming || new Date(b.utcDate || 0)-new Date(a.utcDate || 0);
   });
+  const h2hMeetings = (state.matches || []).filter(match =>
+    finishedScore(match) &&
+    ((String(match.homeTeam?.id) === String(home?.id) && String(match.awayTeam?.id) === String(away?.id)) ||
+     (String(match.homeTeam?.id) === String(away?.id) && String(match.awayTeam?.id) === String(home?.id)))
+  ).sort((a,b) => new Date(b.utcDate || 0) - new Date(a.utcDate || 0)).slice(0,10);
+  let h2hHomeWins = 0, h2hAwayWins = 0, h2hDraws = 0, h2hHomeGoals = 0, h2hAwayGoals = 0;
+  h2hMeetings.forEach(match => {
+    const direct = String(match.homeTeam?.id) === String(home?.id);
+    const hg = Number(direct ? match.score.fullTime.home : match.score.fullTime.away);
+    const ag = Number(direct ? match.score.fullTime.away : match.score.fullTime.home);
+    h2hHomeGoals += hg; h2hAwayGoals += ag;
+    if (hg > ag) h2hHomeWins++; else if (hg < ag) h2hAwayWins++; else h2hDraws++;
+  });
+  const h2hLeader = h2hHomeWins > h2hAwayWins ? homeName : h2hAwayWins > h2hHomeWins ? awayName : 'neither side';
+  const h2hReason = h2hMeetings.length
+    ? (h2hHomeWins === h2hAwayWins
+      ? `Recent available meetings are balanced: ${homeName} ${h2hHomeWins} win(s), ${h2hDraws} draw(s), ${awayName} ${h2hAwayWins} win(s).`
+      : `${h2hLeader} leads the last ${h2hMeetings.length} available meeting(s), with ${h2hHomeWins} win(s) for ${homeName}, ${h2hDraws} draw(s), and ${h2hAwayWins} win(s) for ${awayName}.`)
+    : 'No completed head-to-head meetings between these teams were found in the currently loaded competition data.';
+  const h2hDecision = !h2hMeetings.length
+    ? 'Head-to-head is not used as a deciding factor because there is not enough available evidence.'
+    : h2hHomeWins === h2hAwayWins
+      ? 'Head-to-head does not clearly separate the teams; give more weight to current form, attack/defence and venue.'
+      : h2hLeader === lean
+        ? 'Head-to-head supports the current model lean, but it is supporting context rather than a guarantee.'
+        : 'Head-to-head points toward a different side than the current model lean; treat the matchup history as a caution and compare it with current form.';
   const lineupMatch = candidateMatches[0];
   const lineupAvailable = Boolean(lineupMatch && (lineupMatch.homeTeam?.lineup?.length || lineupMatch.awayTeam?.lineup?.length));
   const lineupsHtml = lineupAvailable ? [home,away].map(team => {
@@ -684,6 +712,7 @@ function renderPrediction(data, home, away) {
       <article class="explain-card"><span class="explain-icon">⚽</span><h5>Attack & defence</h5><p><strong>${esc(scoringEdge)}</strong> has the higher goals-scored average (${hf.goalsFor.toFixed(2)} vs ${af.goalsFor.toFixed(2)} per game). <strong>${esc(defenceEdge)}</strong> has conceded fewer goals per game (${hf.goalsAgainst.toFixed(2)} vs ${af.goalsAgainst.toFixed(2)}).</p></article>
       <article class="explain-card"><span class="explain-icon">⌂</span><h5>Venue factor</h5><p>${esc(venueText)} Expected goals are adjusted using attack strength, opponent goals conceded, and venue.</p><div class="explain-team-row"><span>Expected goals · ${esc(homeName)}</span><strong>${data.expectedGoals.home}</strong></div><div class="explain-team-row"><span>Expected goals · ${esc(awayName)}</span><strong>${data.expectedGoals.away}</strong></div></article>
     </div>
+    <article class="explain-card h2h-explain-card"><span class="explain-icon">↔</span><h5>Head-to-head record</h5><p>${esc(h2hReason)}</p>${h2hMeetings.length ? `<div class="h2h-mini-stats"><span>${esc(homeName)} goals <strong>${h2hHomeGoals}</strong></span><span>${esc(awayName)} goals <strong>${h2hAwayGoals}</strong></span></div>` : ''}<p class="h2h-decision"><strong>Matchup decision:</strong> ${esc(h2hDecision)}</p><small>Uses up to 10 completed meetings in the currently loaded competition data; it may not include cup or cross-competition matches.</small></article>
     <details class="model-details"><summary>Model inputs, limitations & decision logic</summary><p>Predi estimates each team's expected goals from recent scoring, opponent goals conceded, the competition's average goals, and the selected venue. A Poisson score distribution is used to aggregate home-win, draw and away-win probabilities. The most likely score is the single scoreline with the highest model probability; it is not necessarily the most likely match outcome.</p><div class="excluded-list"><span class="excluded-title">Not included in this prediction</span><div>${excluded}</div></div><p class="model-caveat">A high win probability is not certainty. This baseline model is not yet calibrated against a large out-of-sample dataset.</p></details>
   </section>
   <section class="squad-panel" aria-label="Injuries and lineups"><div class="squad-heading"><div><span class="eyebrow">TEAM NEWS</span><h4>Injuries & lineups</h4></div><span class="data-status ${lineupAvailable ? 'available' : 'unavailable'}">${esc(lineupStatus)}</span></div><div class="squad-status-grid"><div><span>Injuries / suspensions</span><strong>Not supplied by feed</strong></div><div><span>Starting XI</span><strong>${lineupAvailable ? 'Available below' : 'Not available yet'}</strong></div></div><div class="lineups-grid">${lineupsHtml}</div><small>${esc(squad.message)} Lineup data is shown only when it exists in the connected match feed; it does not currently alter the calculated probabilities.</small></section>
