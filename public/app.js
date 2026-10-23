@@ -940,4 +940,5 @@ document.querySelectorAll('.nav-link').forEach(link => {
   });
 });
 setActiveView('overview');
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 init();
