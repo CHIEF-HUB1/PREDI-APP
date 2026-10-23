@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Predi — Football Intelligence",
+  "short_name": "Predi",
+  "description": "Football fixtures, predictions and your personal prediction tracker.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1712",
+  "theme_color": "#0b1712",
+  "icons": [
+    {
+      "src": "/icons/predi.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
