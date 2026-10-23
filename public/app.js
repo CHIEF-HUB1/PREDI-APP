@@ -1,11 +1,15 @@
 const $ = (id) => document.getElementById(id);
-const state = { competition: 'PL', competitions: [], teams: [], matches: [], standings: null, topScorers: [], filter: 'ALL', topPlayerFilter: 'ASSISTS', apiTokenConfigured: false, userPredictions: [] };
+const state = { competition: 'PL', competitions: [], teams: [], matches: [], standings: null, topScorers: [], filter: 'ALL', topPlayerFilter: 'ASSISTS', apiTokenConfigured: false, userPredictions: [], username: '' };
 
 function esc(value) { return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
 function dateLabel(iso) { if (!iso) return 'TBD'; const d = new Date(iso); return Number.isNaN(d.getTime()) ? 'TBD' : d.toLocaleDateString(undefined, {month:'short',day:'numeric'}); }
 function timeLabel(iso) { if (!iso) return ''; const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}); }
 function teamName(team) { return team?.shortName || team?.name || 'Unknown team'; }
 function notice(message, type='') { const el = $('notice'); if (!el) return; el.textContent = message; el.className = `notice ${type}`; el.hidden = !message; }
+function loadUsername() { try { return (localStorage.getItem('predi-username') || '').trim().slice(0, 24); } catch { return ''; } }
+function saveUsername() { const input = $('predictionUsername'); const value = (input?.value || '').trim().slice(0, 24); if (!value) { notice('Enter a username first.', 'error'); return; } state.username = value; try { localStorage.setItem('predi-username', value); } catch {} renderUserPredictionTracker(); const status = $('usernameSaveStatus'); if (status) status.textContent = 'Saved on this device'; notice(`Display name saved as ${value}.`, 'success'); }
+function displayName() { return state.username || 'You'; }
+function predictionDayLabel(iso) { const date = new Date(iso || Date.now()); return Number.isNaN(date.getTime()) ? 'Date unknown' : date.toLocaleDateString(undefined, {weekday:'long', year:'numeric', month:'long', day:'numeric'}); }
 function loadUserPredictions() {
   try {
     const raw = localStorage.getItem('predi-user-predictions');
@@ -77,6 +81,9 @@ function bindInviteActions() {
 }
 async function init() {
   state.userPredictions = loadUserPredictions();
+  state.username = loadUsername();
+  const usernameInput = $('predictionUsername'); if (usernameInput) usernameInput.value = state.username;
+  const usernameButton = $('savePredictionUsername'); if (usernameButton) usernameButton.addEventListener('click', saveUsername);
   renderInviteLink();
   bindInviteActions();
   try {
@@ -526,7 +533,7 @@ function getLeaderboardEntries(predictions) {
   const totalPoints = predictions.filter(item => item.status === 'FINISHED').reduce((sum, item) => sum + Number(item.points || 0), 0);
   const currentStreak = getCurrentStreak(predictions);
   // Keep this honest: predictions are stored locally, so there is no shared leaderboard.
-  return [{ name: 'You', points: totalPoints, streak: currentStreak, rank: '—' }];
+  return [{ name: displayName(), points: totalPoints, streak: currentStreak, rank: '—' }];
 }
 function generateInviteLink() {
   const code = localStorage.getItem('predi-invite-code') || `predi-${Math.random().toString(36).slice(2, 8)}`;
@@ -579,6 +586,7 @@ function renderUserPredictionTracker() {
   const trackerFriendsList = $('trackerFriendsList');
 
   if (!body || !leaderboard || !pickCount || !outcomeCount || !accuracy || !totalPointsEl || !streakEl) return;
+  const nameLabel = $('predictionUsernameDisplay'); if (nameLabel) nameLabel.textContent = state.username || 'Your';
 
   if (!state.userPredictions.length) {
     body.innerHTML = '<div class="empty-state">Save a prediction to track your result once the final whistle blows.</div>';
@@ -609,7 +617,7 @@ function renderUserPredictionTracker() {
   const accuracyValue = finished.length ? Math.round((correctOutcome / finished.length) * 100) : 0;
   const currentStreak = getCurrentStreak(evaluated);
   const leaderboardEntries = getLeaderboardEntries(evaluated);
-  const userRank = leaderboardEntries.some(entry => entry.name === 'You') ? 'Local' : '—';
+  const userRank = leaderboardEntries.some(entry => entry.name === displayName()) ? 'Local' : '—';
   const bestStreak = leaderboardEntries.reduce((best, entry) => Math.max(best, Number(entry.streak || 0)), 0);
   const trend = accuracyValue >= 70 ? 'hot' : accuracyValue >= 40 ? 'steady' : 'building';
 
@@ -628,7 +636,7 @@ function renderUserPredictionTracker() {
   if (trackerTrendValue) trackerTrendValue.textContent = trend;
 
   leaderboard.innerHTML = leaderboardEntries.map(entry => `
-    <div class="leaderboard-item ${entry.name === 'You' ? 'you' : ''}">
+    <div class="leaderboard-item ${entry.name === displayName() ? 'you' : ''}">
       <span class="leaderboard-rank">#${entry.rank}</span>
       <span class="leaderboard-name">${esc(entry.name)}</span>
       <span class="leaderboard-streak">${entry.streak} streak</span>
@@ -638,7 +646,7 @@ function renderUserPredictionTracker() {
 
   if (trackerTable) {
     trackerTable.innerHTML = leaderboardEntries.map(entry => `
-      <tr class="${entry.name === 'You' ? 'tracker-row-you' : ''}">
+      <tr class="${entry.name === displayName() ? 'tracker-row-you' : ''}">
         <td>#${entry.rank}</td>
         <td>${esc(entry.name)}</td>
         <td>${entry.streak}</td>
@@ -657,7 +665,7 @@ function renderUserPredictionTracker() {
       if (entry.rank === 1) classes.push('gold');
       if (entry.rank === 2) classes.push('silver');
       if (entry.rank === 3) classes.push('bronze');
-      if (entry.name === 'You') classes.push('you');
+      if (entry.name === displayName()) classes.push('you');
       const heightClass = entry.rank === 1 ? 'large' : entry.rank === 2 ? 'medium' : 'small';
       return `
         <div class="${classes.join(' ')} ${heightClass}">
@@ -675,7 +683,7 @@ function renderUserPredictionTracker() {
     trackerFriendsList.innerHTML = compareEntries.map(entry => {
       const ratio = Math.max(10, (Number(entry.points || 0) / maxPoints) * 100);
       return `
-        <div class="friend-row ${entry.name === 'You' ? 'me' : ''}">
+        <div class="friend-row ${entry.name === displayName() ? 'me' : ''}">
           <div class="friend-meta">
             <span class="friend-name">${esc(entry.name)}</span>
             <span class="friend-points">${entry.points} pts</span>
@@ -688,21 +696,40 @@ function renderUserPredictionTracker() {
     }).join('');
   }
 
-  body.innerHTML = evaluated.map(item => {
-    const actualDisplay = item.actualHome !== undefined ? `${item.actualHome} – ${item.actualAway}` : 'Pending';
-    const label = item.status === 'FINISHED' ? `${item.display} • ${item.points} pts` : 'Pending';
-    const locked = isPredictionLocked(item) || item.status === 'FINISHED';
-    return `
-      <div class="tracker-row">
-        <div class="tracker-team"><strong>${esc(item.homeTeamName)}</strong><span>vs</span><strong>${esc(item.awayTeamName)}</strong></div>
-        <div class="tracker-score"><span>Predicted</span><b>${item.predictedHomeScore} – ${item.predictedAwayScore}</b></div>
-        <div class="tracker-score"><span>Actual</span><b>${actualDisplay}</b></div>
-        <div class="tracker-result"><div class="tracker-badge ${item.status === 'FINISHED' ? (item.correctOutcome ? 'good' : 'bad') : ''}">${esc(label)}</div>${locked ? '<span class="prediction-locked">Locked</span>' : `<button type="button" class="delete-prediction" data-delete-prediction="${esc(item.id)}">Delete</button>`}</div>
-      </div>
-    `;
-  }).join('');
+  const renderPredictionGroup = (items) => {
+    if (!items.length) return '<div class="tracker-empty">No predictions in this section yet.</div>';
+    const groups = new Map();
+    items.forEach(item => {
+      const key = new Date(item.savedAt || 0).toLocaleDateString();
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item);
+    });
+    return Array.from(groups.entries()).map(([day, dayItems]) => `
+      <section class="prediction-day-group">
+        <h4 class="prediction-day-heading">${esc(predictionDayLabel(dayItems[0].savedAt))}</h4>
+        ${dayItems.map(item => {
+          const actualDisplay = item.actualHome !== undefined ? `${item.actualHome} – ${item.actualAway}` : 'Pending';
+          const label = item.status === 'FINISHED' ? `${item.display} • ${item.points} pts` : 'Pending · awaiting final score';
+          const locked = isPredictionLocked(item) || item.status === 'FINISHED';
+          return `
+            <div class="tracker-row">
+              <div class="tracker-team"><strong>${esc(item.homeTeamName)}</strong><span>vs</span><strong>${esc(item.awayTeamName)}</strong></div>
+              <div class="tracker-score"><span>Predicted</span><b>${item.predictedHomeScore} – ${item.predictedAwayScore}</b></div>
+              <div class="tracker-score"><span>Actual</span><b>${actualDisplay}</b></div>
+              <div class="tracker-result"><div class="tracker-badge ${item.status === 'FINISHED' ? (item.correctOutcome ? 'good' : 'bad') : ''}">${esc(label)}</div>${locked ? '<span class="prediction-locked">Locked</span>' : `<button type="button" class="delete-prediction" data-delete-prediction="${esc(item.id)}">Delete</button>`}</div>
+            </div>
+          `;
+        }).join('')}
+      </section>
+    `).join('');
+  };
+  const pendingPredictions = evaluated.filter(item => item.status !== 'FINISHED').sort((a,b) => new Date(b.savedAt || 0)-new Date(a.savedAt || 0));
+  const completedPredictions = evaluated.filter(item => item.status === 'FINISHED').sort((a,b) => new Date(b.savedAt || 0)-new Date(a.savedAt || 0));
+  body.innerHTML = `
+    <section class="prediction-status-section"><h3>Pending matches <span>${pendingPredictions.length}</span></h3>${renderPredictionGroup(pendingPredictions)}</section>
+    <section class="prediction-status-section"><h3>Completed matches <span>${completedPredictions.length}</span></h3>${renderPredictionGroup(completedPredictions)}</section>
+  `;
 
-  if (exactScore) {
     body.insertAdjacentHTML('beforeend', `<div class="tracker-highlight">Exact score hits: ${exactScore}</div>`);
   }
 }
