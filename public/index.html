@@ -3,13 +3,15 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b1712">
-  <meta name="description" content="Predi football predictions, fixtures, form and standings across European competitions.">
+  <meta name="description" content="Explore European football fixtures, league standings, team form and transparent match probability estimates with Predi.">
+  <meta name="color-scheme" content="light">
   <title>Predi — Football intelligence</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
   <div class="app-shell">
     <aside class="sidebar">
       <a class="brand" href="#top" aria-label="Predi home"><span class="brand-mark">P<span>●</span></span><span>predi<small>FOOTBALL INTELLIGENCE</small></span></a>
@@ -22,7 +24,7 @@
       </nav>
       <div class="sidebar-foot"><div class="api-indicator"><span id="apiDot" class="dot"></span><span><b id="apiStatus">Checking data</b><small id="apiSubStatus">Connecting to provider</small></span></div><p>Football data is supplied by football-data.org. Availability depends on your API plan.</p></div>
     </aside>
-    <main id="top" class="main-content">
+    <main id="main-content" class="main-content">
       <header class="topbar"><div><div class="eyebrow">YOUR FOOTBALL WORKSPACE</div><h1>See the game differently.</h1></div><div class="top-actions"><span class="live-pill"><i></i> DATA-DRIVEN</span><button class="icon-button" id="refreshBtn" title="Refresh data" aria-label="Refresh data">↻</button></div></header>
       <div class="top-hero-visual view-panel overview" aria-label="Football celebration hero image"><span class="hero-badge">MATCHDAY ENERGY</span></div>
       <section id="overview" class="welcome-panel view-panel overview"><div class="welcome-copy"><span class="kicker">THE MATCH CENTRE</span><h2>Numbers meet the<br><em>beautiful game.</em></h2><p>Explore fixtures, compare team form and estimate match outcomes using recent results.</p><a class="button button-light" href="#predictor">Make a prediction <span>↗</span></a></div><div class="pitch-art" aria-hidden="true"><div class="pitch-lines"><div class="half-line"></div><div class="center-circle"></div><div class="penalty left"></div><div class="penalty right"></div><span class="ball">⚽</span></div></div><div class="welcome-stats"><div><b id="teamCount">—</b><span>Teams loaded</span></div><div><b id="matchCount">—</b><span>Matches fetched</span></div><div><b id="seasonLabel">—</b><span>Season</span></div></div></section>
@@ -82,7 +84,7 @@
               </div>
             </div>
             <div id="userPerformanceMatrix" class="evaluation-matrix user-performance" aria-live="polite">
-              <div class="matrix-head"><div>Your prediction tracker</div><span>Performance</span></div>
+              <div class="matrix-head"><div>Your prediction tracker</div><span>Saved on this device</span></div>
               <div class="matrix-summary">
                 <div class="summary-chip"><span>Saved picks</span><strong id="userPickCount">0</strong></div>
                 <div class="summary-chip"><span>Total points</span><strong id="userTotalPoints">0</strong></div>
@@ -93,19 +95,20 @@
               <div class="invite-challenge" aria-live="polite">
                 <div>
                   <span class="invite-kicker">Challenge mode</span>
-                  <strong>Invite a friend to compete</strong>
+                  <strong>Share your prediction setup</strong>
                 </div>
                 <div class="invite-actions">
                   <a id="inviteLink" href="#" target="_blank" rel="noreferrer">predi.local/?challenge=you</a>
                   <button type="button" id="copyInviteLink" class="button button-outline small">Copy invite</button>
                 </div>
               </div>
+              <p class="tracker-note">Your picks and scores are stored in this browser. This is a personal tracker, not a shared online leaderboard.</p>
               <div id="userLeaderboard" class="leaderboard-list"></div>
               <div id="userPerformanceBody" class="user-performance-body"></div>
             </div>
 
             <section class="panel tracker-panel view-panel predictor" id="predictorTracker">
-              <div class="panel-heading"><div><span class="eyebrow">TRACKER</span><h2>Predictor leaderboard</h2></div><span class="panel-icon">⚑</span></div>
+              <div class="panel-heading"><div><span class="eyebrow">YOUR PROGRESS</span><h2>Prediction record</h2></div><span class="panel-icon">⚑</span></div>
               <div class="tracker-headline">
                 <div>
                   <span class="tracker-label">Your rank</span>
@@ -133,13 +136,13 @@
                   </table>
                 </div>
                 <div class="tracker-profile-card">
-                  <div class="profile-title">Your performance</div>
+                  <div class="profile-title">Your performance</div><p class="tracker-note">Personal stats from picks saved in this browser only.</p>
                   <div class="profile-metric"><span>Saved picks</span><strong id="trackerSavedPicks">0</strong></div>
                   <div class="profile-metric"><span>Correct outcomes</span><strong id="trackerCorrectCount">0</strong></div>
                   <div class="profile-metric"><span>Accuracy</span><strong id="trackerAccuracyValue">0%</strong></div>
                   <div class="profile-metric"><span>Trend</span><strong id="trackerTrendValue">steady</strong></div>
                   <div class="friend-compare">
-                    <div class="profile-title small">Friend comparison</div>
+                    <div class="profile-title small">Points overview</div>
                     <div id="trackerFriendsList" class="tracker-friend-list"></div>
                   </div>
                 </div>
