@@ -656,7 +656,8 @@ function renderPrediction(data, home, away) {
   const candidateMatches = (state.matches || []).filter(m => {
     const pairMatches = String(m.homeTeam?.id) === String(home?.id) && String(m.awayTeam?.id) === String(away?.id);
     const reverseMatches = String(m.homeTeam?.id) === String(away?.id) && String(m.awayTeam?.id) === String(home?.id);
-    return pairMatches || reverseMatches;
+    const notStartedOrLive = ['SCHEDULED','TIMED','IN_PLAY','PAUSED'].includes(m.status);
+    return (pairMatches || reverseMatches) && notStartedOrLive;
   }).sort((a,b) => {
     const aUpcoming = ['SCHEDULED','TIMED'].includes(a.status) ? 1 : 0;
     const bUpcoming = ['SCHEDULED','TIMED'].includes(b.status) ? 1 : 0;
