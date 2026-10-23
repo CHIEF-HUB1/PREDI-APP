@@ -653,7 +653,7 @@ function renderPrediction(data, home, away) {
     data.explanation?.venue === 'AWAY' ? `${awayName} receives the model's home-venue adjustment.` :
     `${homeName} receives the model's home-venue adjustment.`;
   const squad = data.squadNews || {status:'unavailable',message:'Verified injury reports and lineups are not connected to this model yet.'};
-  const excluded = (data.explanation?.excluded || ['Injuries and suspensions','Confirmed starting lineups','xG and market odds']).map(esc).join('');
+  const excluded = (data.explanation?.excluded || ['Injuries and suspensions','Confirmed starting lineups','xG and market odds']).map(esc).join(' · ');
   $('predictionResult').innerHTML = `<div class="prediction-title"><h3>${esc(homeName)} <span style="color:#9aa69d">vs</span> ${esc(awayName)}</h3><span>${esc(data.sampleSize.home)} & ${esc(data.sampleSize.away)} recent games</span></div><div class="probability-list">${rows.map(([label,val,cls]) => {
     const percent = Math.max(0, Math.min(100, val * 100));
     return `<div class="prob-row"><span>${label}</span><div class="prob-track"><div class="prob-fill ${cls}" style="width:${percent}%; background:${valueToPremiumBar(percent)}"></div></div><b>${Math.round(val * 100)}%</b></div>`;
