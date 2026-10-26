@@ -150,7 +150,13 @@ app.get('/api/competitions/:code/matches', async (req, res) => {
   try {
     const matches = await getCompetitionMatches(code);
     const status = String(req.query.status || 'ALL').toUpperCase();
-    const filtered = status === 'FINISHED' ? matches.filter(m => m.status === 'FINISHED')
+    const filtered = status === 'FINISHED' ? matches.filter(m => {
+      const home = m.score?.fullTime?.home, away = m.score?.fullTime?.away;
+      const hasScore = Number.isFinite(home) && Number.isFinite(away);
+      const kickoff = new Date(m.utcDate || 0).getTime();
+      const terminalNoResult = ['POSTPONED', 'CANCELLED', 'CANCELED', 'ABANDONED', 'SUSPENDED'].includes(m.status);
+      return m.status === 'FINISHED' ? hasScore : !terminalNoResult && hasScore && Number.isFinite(kickoff) && Date.now() - kickoff > 4 * 60 * 60 * 1000;
+    })
       : status === 'SCHEDULED' ? matches.filter(m => ['SCHEDULED', 'TIMED'].includes(m.status)) : matches;
     filtered.sort((a, b) => new Date(a.utcDate) - new Date(b.utcDate));
     res.json({ competition: getComp(code), count: filtered.length, matches: filtered });
