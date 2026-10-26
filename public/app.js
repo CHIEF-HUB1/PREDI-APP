@@ -171,20 +171,39 @@ function fillTeamSelects() {
   }
 }
 function crest(team, cls='team-crest') { return team?.crest ? `<img class="${cls}" src="${esc(team.crest)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''; }
+function hasFinalScore(match) {
+  const home = match?.score?.fullTime?.home, away = match?.score?.fullTime?.away;
+  return Number.isFinite(home) && Number.isFinite(away);
+}
+function isFinishedFixture(match) {
+  if (!match) return false;
+  if (match.status === 'FINISHED') return hasFinalScore(match);
+  // Some feeds update the score before updating the status. Only infer full time
+  // when a complete score exists, the kickoff was over four hours ago, and the
+  // provider has not marked the match postponed/cancelled/abandoned.
+  const terminalNoResult = ['POSTPONED','CANCELLED','CANCELED','ABANDONED','SUSPENDED'].includes(match.status);
+  const kickoff = new Date(match.utcDate || 0).getTime();
+  return !terminalNoResult && hasFinalScore(match) && Number.isFinite(kickoff) && Date.now() - kickoff > 4 * 60 * 60 * 1000;
+}
 function renderFixtures() {
-  const list = state.matches.filter(m => state.filter === 'ALL' || (state.filter === 'FINISHED' ? m.status === 'FINISHED' : ['SCHEDULED','TIMED'].includes(m.status)));
+  const list = state.matches.filter(m => {
+    const finished = isFinishedFixture(m);
+    if (state.filter === 'FINISHED') return finished;
+    if (state.filter === 'SCHEDULED') return !finished && ['SCHEDULED','TIMED'].includes(m.status);
+    return true;
+  });
   const sorted = [...list].sort((a,b) => {
-    const af = a.status === 'FINISHED', bf = b.status === 'FINISHED';
+    const af = isFinishedFixture(a), bf = isFinishedFixture(b);
     if (state.filter === 'ALL' && af !== bf) return af ? 1 : -1;
     return state.filter === 'FINISHED' ? new Date(b.utcDate)-new Date(a.utcDate) : new Date(a.utcDate)-new Date(b.utcDate);
   }).slice(0, 12);
   if (!sorted.length) { $('fixturesList').innerHTML = '<div class="empty-state">No matches found for this filter in the available API data.</div>'; return; }
   $('fixturesList').innerHTML = sorted.map(m => {
-    const finished = m.status === 'FINISHED';
+    const finished = isFinishedFixture(m);
     const homeScore = m.score?.fullTime?.home, awayScore = m.score?.fullTime?.away;
-    const score = finished && Number.isFinite(homeScore) && Number.isFinite(awayScore) ? `${homeScore} – ${awayScore}` : timeLabel(m.utcDate);
+    const score = finished ? `${homeScore} – ${awayScore}` : timeLabel(m.utcDate);
     const status = finished ? 'FULL TIME' : ['IN_PLAY','PAUSED'].includes(m.status) ? 'LIVE' : m.status === 'POSTPONED' ? 'POSTPONED' : 'UPCOMING';
-    return `<article class="fixture-card"><div class="fixture-date"><b>${esc(dateLabel(m.utcDate))}</b>${esc(m.matchday ? `Round ${m.matchday}` : '')}</div><div class="fixture-teams"><div class="fixture-team">${crest(m.homeTeam)}<span>${esc(teamName(m.homeTeam))}</span></div><div class="fixture-team">${crest(m.awayTeam)}<span>${esc(teamName(m.awayTeam))}</span></div></div><div class="fixture-score">${esc(score)}<small><span class="status-tag">${esc(status)}</span></small></div></article>`;
+    return `<article class="fixture-card"><div class="fixture-date"><b>${esc(dateLabel(m.utcDate))}</b>${esc(m.matchday ? `Round ${m.matchday}` : '')}</div><div class="fixture-teams"><div class="fixture-team">${crest(m.homeTeam)}<span>${esc(teamName(m.homeTeam))}</span></div><div class="fixture-team"><div class="fixture-team">${crest(m.awayTeam)}<span>${esc(teamName(m.awayTeam))}</span></div></div><div class="fixture-score">${esc(score)}<small><span class="status-tag">${esc(status)}</span></small></div></article>`;
   }).join('');
 }
 function getRecentForm(teamId) {
@@ -490,7 +509,7 @@ function evaluateUserPrediction(prediction) {
   // Prefer the exact scheduled fixture saved with the pick. Never score a future pick
   // against an older meeting between the same clubs.
   let actualMatch = prediction.matchId != null
-    ? state.matches.find(match => String(match.id) === String(prediction.matchId) && match.status === 'FINISHED')
+    ? state.matches.find(match => String(match.id) === String(prediction.matchId) && isFinishedFixture(match))
     : null;
 
   // Legacy picks may be matched only when they saved an explicit fixture date.
