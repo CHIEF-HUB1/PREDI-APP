@@ -493,13 +493,16 @@ function evaluateUserPrediction(prediction) {
     ? state.matches.find(match => String(match.id) === String(prediction.matchId) && match.status === 'FINISHED')
     : null;
 
-  // Backward compatibility for picks saved before match IDs were stored.
-  if (!actualMatch && !prediction.matchId) {
+  // Legacy picks may be matched only when they saved an explicit fixture date.
+  // Never attach a new pick with no fixture ID/date to a previous finished meeting.
+  if (!actualMatch && !prediction.matchId && prediction.matchDate) {
+    const savedFixtureDate = new Date(prediction.matchDate).getTime();
     actualMatch = state.matches.find(match =>
       match.status === 'FINISHED' &&
       String(match.homeTeam?.id) === String(prediction.homeTeamId) &&
       String(match.awayTeam?.id) === String(prediction.awayTeamId) &&
-      (!prediction.matchDate || Math.abs(new Date(match.utcDate || 0) - new Date(prediction.matchDate)) < 36 * 60 * 60 * 1000)
+      Number.isFinite(savedFixtureDate) &&
+      Math.abs(new Date(match.utcDate || 0).getTime() - savedFixtureDate) < 36 * 60 * 60 * 1000
     ) || null;
   }
 
@@ -727,9 +730,9 @@ function renderUserPredictionTracker() {
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(item);
     });
-    return Array.from(groups.entries()).map(([day, dayItems]) => `
-      <section class="prediction-day-group">
-        <h4 class="prediction-day-heading">${esc(predictionDayLabel(dayItems[0].savedAt))}</h4>
+    return Array.from(groups.entries()).map(([day, dayItems], dayIndex) => {
+      const isCompletedGroup = dayItems.every(item => item.status === 'FINISHED');
+      const groupContent = `
         ${dayItems.map(item => {
           const actualDisplay = item.actualHome !== undefined ? `${item.actualHome} – ${item.actualAway}` : 'Pending';
           const label = item.status === 'FINISHED' ? `${item.display} • ${item.points} pts` : 'Pending · awaiting final score';
@@ -743,8 +746,12 @@ function renderUserPredictionTracker() {
             </div>
           `;
         }).join('')}
-      </section>
-    `).join('');
+      `;
+      const heading = esc(predictionDayLabel(dayItems[0].savedAt));
+      return isCompletedGroup
+        ? `<details class="prediction-day-group prediction-day-details" ${dayIndex === 0 ? '' : ''}><summary class="prediction-day-heading"><span>${heading}</span><span class="day-pick-count">${dayItems.length} prediction${dayItems.length === 1 ? '' : 's'}</span></summary><div class="prediction-day-content">${groupContent}</div></details>`
+        : `<section class="prediction-day-group"><h4 class="prediction-day-heading">${heading}</h4>${groupContent}</section>`;
+    }).join('');
   };
   const pendingPredictions = evaluated.filter(item => item.status !== 'FINISHED').sort((a,b) => new Date(b.savedAt || 0)-new Date(a.savedAt || 0));
   const completedPredictions = evaluated.filter(item => item.status === 'FINISHED').sort((a,b) => new Date(b.savedAt || 0)-new Date(a.savedAt || 0));
