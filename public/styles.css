@@ -243,3 +243,10 @@ button:disabled{cursor:wait;opacity:.72;filter:saturate(.7)}
 .prediction-day-heading{margin:0 0 10px;color:#bfe9cc;font-size:11px;letter-spacing:.04em}
 .prediction-day-group .tracker-row{margin:8px 0}
 @media(max-width:700px){.username-settings{align-items:stretch}.username-settings input{flex:1;min-width:130px}.prediction-day-group{padding:8px}.prediction-status-section>h3{font-size:14px}}
+
+
+/* Prediction tracker competition filter */
+.prediction-list-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:1rem; flex-wrap:wrap; }
+.tracker-filter-label { display:grid; gap:.4rem; min-width:190px; color:var(--muted, #9aa69d); font-size:.78rem; font-weight:600; }
+.tracker-filter-label select { width:100%; min-height:42px; border:1px solid var(--border, #303b34); border-radius:10px; padding:.65rem .8rem; background:var(--surface, #151b17); color:inherit; font:inherit; }
+.tracker-filter-label select:focus-visible { outline:2px solid var(--accent, #67d69a); outline-offset:2px; }
