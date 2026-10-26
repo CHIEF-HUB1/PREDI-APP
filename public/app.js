@@ -526,7 +526,7 @@ function evaluateUserPrediction(prediction) {
   const predictedOutcome = prediction.userOutcome;
   const exactScore = actualHome === predictedHome && actualAway === predictedAway;
   const correctOutcome = actualOutcome === predictedOutcome;
-  const points = exactScore ? 5 : correctOutcome ? 3 : 0;
+  const points = correctOutcome ? 3 : 0;
   return {
     ...prediction, actualHome, actualAway, actualOutcome, status:'FINISHED',
     points, exactScore, correctOutcome,
@@ -622,7 +622,17 @@ function renderUserPredictionTracker() {
     return;
   }
 
-  const evaluated = state.userPredictions.map(evaluateUserPrediction);
+  const trackerFilter = $('trackerCompetitionFilter');
+  if (trackerFilter) {
+    const selected = trackerFilter.value || 'ALL';
+    const options = [{code:'ALL', name:'All competitions'}, ...(state.competitions || []).map(c => ({code:c.code, name:c.name}))];
+    trackerFilter.innerHTML = options.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('');
+    trackerFilter.value = options.some(c => c.code === selected) ? selected : 'ALL';
+  }
+  const allEvaluated = state.userPredictions.map(evaluateUserPrediction);
+  const evaluated = trackerFilter && trackerFilter.value !== 'ALL'
+    ? allEvaluated.filter(item => String(item.competition || '') === trackerFilter.value)
+    : allEvaluated;
   const finished = evaluated.filter(item => item.status === 'FINISHED');
   const correctOutcome = finished.filter(item => item.correctOutcome).length;
   const exactScore = finished.filter(item => item.exactScore).length;
@@ -928,6 +938,7 @@ $('predictionForm').addEventListener('submit',submitPrediction);
 $('savePredictionBtn').addEventListener('click', saveUserPrediction);
 $('h2hForm').addEventListener('submit',searchHeadToHead);
 if ($('playerTeam')) $('playerTeam').addEventListener('change',renderPlayers);
+if ($('trackerCompetitionFilter')) $('trackerCompetitionFilter').addEventListener('change',renderUserPredictionTracker);
 $('refreshBtn').addEventListener('click',()=>{notice('Refreshing data…');loadCompetition();});
 document.querySelectorAll('[data-match-filter]').forEach(btn=>btn.addEventListener('click',()=>{state.filter=btn.dataset.matchFilter;document.querySelectorAll('[data-match-filter]').forEach(b=>b.classList.toggle('active',b===btn));renderFixtures();}));
 document.querySelectorAll('[data-top-player-filter]').forEach(btn=>btn.addEventListener('click',()=>{state.topPlayerFilter=btn.dataset.topPlayerFilter;document.querySelectorAll('[data-top-player-filter]').forEach(b=>b.classList.toggle('active',b===btn));renderTopScorers();}));
