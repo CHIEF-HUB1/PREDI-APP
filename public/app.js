@@ -203,7 +203,7 @@ function renderFixtures() {
     const homeScore = m.score?.fullTime?.home, awayScore = m.score?.fullTime?.away;
     const score = finished ? `${homeScore} – ${awayScore}` : timeLabel(m.utcDate);
     const status = finished ? 'FULL TIME' : ['IN_PLAY','PAUSED'].includes(m.status) ? 'LIVE' : m.status === 'POSTPONED' ? 'POSTPONED' : 'UPCOMING';
-    return `<article class="fixture-card"><div class="fixture-date"><b>${esc(dateLabel(m.utcDate))}</b>${esc(m.matchday ? `Round ${m.matchday}` : '')}</div><div class="fixture-teams"><div class="fixture-team">${crest(m.homeTeam)}<span>${esc(teamName(m.homeTeam))}</span></div><div class="fixture-team"><div class="fixture-team">${crest(m.awayTeam)}<span>${esc(teamName(m.awayTeam))}</span></div></div><div class="fixture-score">${esc(score)}<small><span class="status-tag">${esc(status)}</span></small></div></article>`;
+    return `<article class="fixture-card"><div class="fixture-date"><b>${esc(dateLabel(m.utcDate))}</b>${esc(m.matchday ? `Round ${m.matchday}` : '')}</div><div class="fixture-teams"><div class="fixture-team">${crest(m.homeTeam)}<span>${esc(teamName(m.homeTeam))}</span></div><div class="fixture-team">${crest(m.awayTeam)}<span>${esc(teamName(m.awayTeam))}</span></div><div class="fixture-score">${esc(score)}<small><span class="status-tag">${esc(status)}</span></small></div></article>`;
   }).join('');
 }
 function getRecentForm(teamId) {
@@ -479,6 +479,7 @@ function saveUserPrediction() {
     homeTeamName: teamName(homeTeam),
     awayTeamName: teamName(awayTeam),
     venue: $('venue').value,
+    confidence: $('predictionConfidence')?.value || 'MEDIUM',
     userOutcome: outcome,
     predictedHomeScore: predHome,
     predictedAwayScore: predAway,
