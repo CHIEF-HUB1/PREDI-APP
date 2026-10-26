@@ -171,9 +171,17 @@ function fillTeamSelects() {
   }
 }
 function crest(team, cls='team-crest') { return team?.crest ? `<img class="${cls}" src="${esc(team.crest)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''; }
+function finalScore(match) {
+  // football-data.org may provide a full-time score or, for some match states,
+  // only a regular-time score. Return null unless both goals are numeric.
+  const fullTime = match?.score?.fullTime;
+  if (Number.isFinite(fullTime?.home) && Number.isFinite(fullTime?.away)) return fullTime;
+  const regularTime = match?.score?.regularTime;
+  if (Number.isFinite(regularTime?.home) && Number.isFinite(regularTime?.away)) return regularTime;
+  return null;
+}
 function hasFinalScore(match) {
-  const home = match?.score?.fullTime?.home, away = match?.score?.fullTime?.away;
-  return Number.isFinite(home) && Number.isFinite(away);
+  return finalScore(match) !== null;
 }
 function isFinishedFixture(match) {
   if (!match) return false;
