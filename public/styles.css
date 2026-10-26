@@ -250,3 +250,14 @@ button:disabled{cursor:wait;opacity:.72;filter:saturate(.7)}
 .tracker-filter-label { display:grid; gap:.4rem; min-width:190px; color:var(--muted, #9aa69d); font-size:.78rem; font-weight:600; }
 .tracker-filter-label select { width:100%; min-height:42px; border:1px solid var(--border, #303b34); border-radius:10px; padding:.65rem .8rem; background:var(--surface, #151b17); color:inherit; font:inherit; }
 .tracker-filter-label select:focus-visible { outline:2px solid var(--accent, #67d69a); outline-offset:2px; }
+
+
+/* Compact, collapsible completed-prediction day groups */
+.prediction-day-details { overflow:hidden; border:1px solid var(--border, #303b34); border-radius:12px; margin:.65rem 0; }
+.prediction-day-details > summary { display:flex; align-items:center; justify-content:space-between; gap:1rem; cursor:pointer; list-style:none; padding:.9rem 1rem; font-weight:700; }
+.prediction-day-details > summary::-webkit-details-marker { display:none; }
+.prediction-day-details > summary::after { content:"+"; margin-left:auto; font-size:1.1rem; opacity:.75; }
+.prediction-day-details[open] > summary::after { content:"−"; }
+.prediction-day-details > summary:focus-visible { outline:2px solid var(--accent, #67d69a); outline-offset:-2px; }
+.day-pick-count { color:var(--muted, #9aa69d); font-size:.8rem; font-weight:500; }
+.prediction-day-content { padding:0 .7rem .7rem; }
