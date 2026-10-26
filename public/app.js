@@ -129,7 +129,7 @@ async function loadCompetition() {
   try {
     const [teamData, matchData, tableData, scorersData] = await Promise.all([
       api(`/api/competitions/${state.competition}/teams`),
-      api(`/api/competitions/${state.competition}/matches`),
+      api(`/api/competitions/${state.competition}/matches${state.forceRefresh ? '?refresh=1' : ''}`),
       api(`/api/competitions/${state.competition}/standings`).catch(() => null),
       api(`/api/competitions/${state.competition}/scorers`).catch(() => ({ scorers: [] }))
     ]);
@@ -186,24 +186,35 @@ function isFinishedFixture(match) {
   return !terminalNoResult && hasFinalScore(match) && Number.isFinite(kickoff) && Date.now() - kickoff > 4 * 60 * 60 * 1000;
 }
 function renderFixtures() {
+  const now = Date.now();
+  const cutoffPast = now - 14 * 24 * 60 * 60 * 1000;
+  const cutoffFuture = now + 14 * 24 * 60 * 60 * 1000;
   const list = state.matches.filter(m => {
+    const kickoff = new Date(m.utcDate || 0).getTime();
     const finished = isFinishedFixture(m);
+    const status = String(m.status || '').toUpperCase();
+    const terminal = ['POSTPONED','CANCELLED','CANCELED','ABANDONED','SUSPENDED'].includes(status);
+    const stale = Number.isFinite(kickoff) && kickoff < now - 4 * 60 * 60 * 1000 && !finished && !terminal && !['IN_PLAY','PAUSED'].includes(status);
     if (state.filter === 'FINISHED') return finished;
-    if (state.filter === 'SCHEDULED') return !finished && ['SCHEDULED','TIMED'].includes(m.status);
-    return true;
+    if (state.filter === 'SCHEDULED') return !finished && !stale && ['SCHEDULED','TIMED'].includes(status);
+    return (finished && kickoff >= cutoffPast) || (!finished && !stale && kickoff <= cutoffFuture) || (stale && kickoff >= cutoffPast);
   });
   const sorted = [...list].sort((a,b) => {
     const af = isFinishedFixture(a), bf = isFinishedFixture(b);
-    if (state.filter === 'ALL' && af !== bf) return af ? 1 : -1;
+    if (state.filter === 'ALL' && af !== bf) return af ? -1 : 1;
     return state.filter === 'FINISHED' ? new Date(b.utcDate)-new Date(a.utcDate) : new Date(a.utcDate)-new Date(b.utcDate);
-  }).slice(0, 12);
-  if (!sorted.length) { $('fixturesList').innerHTML = '<div class="empty-state">No matches found for this filter in the available API data.</div>'; return; }
+  }).slice(0, 30);
+  if (!sorted.length) { $('fixturesList').innerHTML = '<div class="empty-state">No recent matches found for this filter. Use Refresh to check for updates.</div>'; return; }
   $('fixturesList').innerHTML = sorted.map(m => {
+    const result = finalScore(m);
     const finished = isFinishedFixture(m);
-    const homeScore = m.score?.fullTime?.home, awayScore = m.score?.fullTime?.away;
-    const score = finished ? `${homeScore} – ${awayScore}` : timeLabel(m.utcDate);
-    const status = finished ? 'FULL TIME' : ['IN_PLAY','PAUSED'].includes(m.status) ? 'LIVE' : m.status === 'POSTPONED' ? 'POSTPONED' : 'UPCOMING';
-    return `<article class="fixture-card"><div class="fixture-date"><b>${esc(dateLabel(m.utcDate))}</b>${esc(m.matchday ? `Round ${m.matchday}` : '')}</div><div class="fixture-teams"><div class="fixture-team">${crest(m.homeTeam)}<span>${esc(teamName(m.homeTeam))}</span></div><div class="fixture-team">${crest(m.awayTeam)}<span>${esc(teamName(m.awayTeam))}</span></div><div class="fixture-score">${esc(score)}<small><span class="status-tag">${esc(status)}</span></small></div></article>`;
+    const kickoff = new Date(m.utcDate || 0).getTime();
+    const statusValue = String(m.status || '').toUpperCase();
+    const terminal = ['POSTPONED','CANCELLED','CANCELED','ABANDONED','SUSPENDED'].includes(statusValue);
+    const stale = Number.isFinite(kickoff) && Date.now() - kickoff > 4 * 60 * 60 * 1000 && !finished && !terminal && !['IN_PLAY','PAUSED'].includes(statusValue);
+    const score = finished && result ? `${result.home} – ${result.away}` : ['IN_PLAY','PAUSED'].includes(statusValue) ? (result ? `${result.home} – ${result.away}` : 'LIVE') : stale ? 'Result pending' : terminal ? statusValue : timeLabel(m.utcDate);
+    const status = finished ? 'FULL TIME' : ['IN_PLAY','PAUSED'].includes(statusValue) ? 'LIVE' : terminal ? statusValue : stale ? 'RESULT PENDING' : 'UPCOMING';
+    return `<article class="fixture-card"><div class="fixture-date"><b>${esc(dateLabel(m.utcDate))}</b>${esc(m.matchday ? `Round ${m.matchday}` : '')}</div><div class="fixture-teams"><div class="fixture-team">${crest(m.homeTeam)}<span>${esc(teamName(m.homeTeam))}</span></div><div class="fixture-team">${crest(m.awayTeam)}<span>${esc(teamName(m.awayTeam))}</span></div></div><div class="fixture-score">${esc(score)}<small><span class="status-tag">${esc(status)}</span></small></div></article>`;
   }).join('');
 }
 function getRecentForm(teamId) {
@@ -440,8 +451,17 @@ function saveUserPrediction() {
   }
 
   const outcome = $('userOutcome').value;
-  const predHome = Math.max(0, Number($('userHomeScore').value) || 0);
-  const predAway = Math.max(0, Number($('userAwayScore').value) || 0);
+  const homeScoreInput = $('userHomeScore').value.trim();
+  const awayScoreInput = $('userAwayScore').value.trim();
+  const scorePredictionProvided = homeScoreInput !== '' && awayScoreInput !== '';
+  if ((homeScoreInput !== '' || awayScoreInput !== '') && !scorePredictionProvided) {
+    notice('For an optional exact score, enter goals for both teams or leave both fields blank.', 'error'); return;
+  }
+  const predHome = scorePredictionProvided ? Number(homeScoreInput) : null;
+  const predAway = scorePredictionProvided ? Number(awayScoreInput) : null;
+  if (scorePredictionProvided && (![predHome, predAway].every(Number.isInteger) || predHome < 0 || predAway < 0 || predHome > 9 || predAway > 9)) {
+    notice('Enter a whole-number score between 0 and 9 for each team.', 'error'); return;
+  }
   const savedAt = new Date().toISOString();
   const upcomingFixture = (state.matches || []).filter(match =>
     ['SCHEDULED','TIMED'].includes(match.status) &&
@@ -481,8 +501,8 @@ function saveUserPrediction() {
     venue: $('venue').value,
     confidence: $('predictionConfidence')?.value || 'MEDIUM',
     userOutcome: outcome,
-    predictedHomeScore: predHome,
-    predictedAwayScore: predAway,
+    scorePredictionProvided,
+    ...(scorePredictionProvided ? { predictedHomeScore: predHome, predictedAwayScore: predAway } : {}),
     savedAt
   };
 
@@ -543,11 +563,12 @@ function evaluateUserPrediction(prediction) {
   if (!Number.isFinite(actualHome) || !Number.isFinite(actualAway)) {
     return {...prediction,status:'PENDING',outcome:'Pending',points:0,exactScore:false,correctOutcome:false,display:'Pending · final score unavailable'};
   }
-  const predictedHome = Number(prediction.predictedHomeScore ?? 0);
-  const predictedAway = Number(prediction.predictedAwayScore ?? 0);
   const actualOutcome = getOutcomeLabel(actualHome, actualAway);
   const predictedOutcome = prediction.userOutcome;
-  const exactScore = actualHome === predictedHome && actualAway === predictedAway;
+  const scorePredictionProvided = prediction.scorePredictionProvided === true &&
+    Number.isInteger(Number(prediction.predictedHomeScore)) && Number.isInteger(Number(prediction.predictedAwayScore));
+  const exactScore = scorePredictionProvided && actualHome === Number(prediction.predictedHomeScore) &&
+    actualAway === Number(prediction.predictedAwayScore);
   const correctOutcome = actualOutcome === predictedOutcome;
   const points = correctOutcome ? 3 : 0;
   return {
@@ -760,7 +781,7 @@ function renderUserPredictionTracker() {
           return `
             <div class="tracker-row">
               <div class="tracker-team"><strong>${esc(item.homeTeamName)}</strong><span>vs</span><strong>${esc(item.awayTeamName)}</strong></div>
-              <div class="tracker-score"><span>Predicted</span><b>${item.predictedHomeScore} – ${item.predictedAwayScore}</b></div>
+              <div class="tracker-score"><span>Predicted outcome</span><b>${esc(({HOME:"Home win · 1",DRAW:"Draw · X",AWAY:"Away win · 2"})[item.userOutcome] || "Outcome not recorded")}</b>${item.scorePredictionProvided === true && Number.isInteger(Number(item.predictedHomeScore)) && Number.isInteger(Number(item.predictedAwayScore)) ? `<small>Exact score: ${item.predictedHomeScore} – ${item.predictedAwayScore}</small>` : ""}</div>
               <div class="tracker-score"><span>Actual</span><b>${actualDisplay}</b></div>
               <div class="tracker-result"><div class="tracker-badge ${item.status === 'FINISHED' ? (item.correctOutcome ? 'good' : 'bad') : ''}">${esc(label)}</div>${locked ? '<span class="prediction-locked">Locked</span>' : `<button type="button" class="delete-prediction" data-delete-prediction="${esc(item.id)}">Delete</button>`}</div>
             </div>
@@ -966,7 +987,7 @@ $('savePredictionBtn').addEventListener('click', saveUserPrediction);
 $('h2hForm').addEventListener('submit',searchHeadToHead);
 if ($('playerTeam')) $('playerTeam').addEventListener('change',renderPlayers);
 if ($('trackerCompetitionFilter')) $('trackerCompetitionFilter').addEventListener('change',renderUserPredictionTracker);
-$('refreshBtn').addEventListener('click',()=>{notice('Refreshing data…');loadCompetition();});
+$('refreshBtn').addEventListener('click',()=>{notice('Refreshing live match data…');state.forceRefresh = true;loadCompetition().finally(()=>{state.forceRefresh = false;});});
 document.querySelectorAll('[data-match-filter]').forEach(btn=>btn.addEventListener('click',()=>{state.filter=btn.dataset.matchFilter;document.querySelectorAll('[data-match-filter]').forEach(b=>b.classList.toggle('active',b===btn));renderFixtures();}));
 document.querySelectorAll('[data-top-player-filter]').forEach(btn=>btn.addEventListener('click',()=>{state.topPlayerFilter=btn.dataset.topPlayerFilter;document.querySelectorAll('[data-top-player-filter]').forEach(b=>b.classList.toggle('active',b===btn));renderTopScorers();}));
 document.querySelectorAll('.nav-link').forEach(link => {

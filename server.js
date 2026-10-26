@@ -52,8 +52,8 @@ function requireToken(res) {
   }
   return true;
 }
-async function apiGet(endpoint, cacheKey = endpoint) {
-  const hit = cached(cacheKey);
+async function apiGet(endpoint, cacheKey = endpoint, forceRefresh = false) {
+  const hit = forceRefresh ? null : cached(cacheKey);
   if (hit) return hit;
   const response = await fetch(`${API_BASE}${endpoint}`, {
     headers: { 'X-Auth-Token': TOKEN, 'Accept': 'application/json' },
@@ -118,7 +118,7 @@ app.get('/api/competitions/:code/scorers', async (req, res) => {
   } catch (err) { sendApiError(res, err); }
 });
 
-async function getCompetitionMatches(code) {
+async function getCompetitionMatches(code, forceRefresh = false) {
   const to = new Date(); to.setDate(to.getDate() + 90);
   // Keep two seasons of results where the provider allows it. football-data.org
   // rejects any individual date range longer than 750 days, so fetch in 700-day
@@ -133,7 +133,7 @@ async function getCompetitionMatches(code) {
       to.getTime()
     ));
     const endpoint = `/competitions/${code}/matches?dateFrom=${dateOnly(windowFrom)}&dateTo=${dateOnly(windowTo)}&limit=500`;
-    const data = await apiGet(endpoint, `matches:${code}:${dateOnly(windowFrom)}:${dateOnly(windowTo)}`);
+    const data = await apiGet(endpoint, `matches:${code}:${dateOnly(windowFrom)}:${dateOnly(windowTo)}`, forceRefresh);
     for (const match of data.matches || []) {
       if (match.id != null) matchesById.set(match.id, match);
     }
@@ -148,10 +148,12 @@ app.get('/api/competitions/:code/matches', async (req, res) => {
   if (!compExists(code)) return res.status(400).json({ message: 'Unsupported competition code.' });
   if (!requireToken(res)) return;
   try {
-    const matches = await getCompetitionMatches(code);
+    const matches = await getCompetitionMatches(code, req.query.refresh === '1');
     const status = String(req.query.status || 'ALL').toUpperCase();
     const filtered = status === 'FINISHED' ? matches.filter(m => {
-      const home = m.score?.fullTime?.home, away = m.score?.fullTime?.away;
+      const fullTime = m.score?.fullTime, regularTime = m.score?.regularTime;
+      const score = Number.isFinite(fullTime?.home) && Number.isFinite(fullTime?.away) ? fullTime : regularTime;
+      const home = score?.home, away = score?.away;
       const hasScore = Number.isFinite(home) && Number.isFinite(away);
       const kickoff = new Date(m.utcDate || 0).getTime();
       const terminalNoResult = ['POSTPONED', 'CANCELLED', 'CANCELED', 'ABANDONED', 'SUSPENDED'].includes(m.status);
