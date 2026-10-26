@@ -526,7 +526,7 @@ function evaluateUserPrediction(prediction) {
   const predictedOutcome = prediction.userOutcome;
   const exactScore = actualHome === predictedHome && actualAway === predictedAway;
   const correctOutcome = actualOutcome === predictedOutcome;
-  const points = exactScore ? 5 : correctOutcome ? 3 : 0;
+  const points = correctOutcome ? 3 : 0;
   return {
     ...prediction, actualHome, actualAway, actualOutcome, status:'FINISHED',
     points, exactScore, correctOutcome,
@@ -622,7 +622,17 @@ function renderUserPredictionTracker() {
     return;
   }
 
-  const evaluated = state.userPredictions.map(evaluateUserPrediction);
+  const trackerFilter = $('trackerCompetitionFilter');
+  if (trackerFilter) {
+    const selected = trackerFilter.value || 'ALL';
+    const options = [{code:'ALL', name:'All competitions'}, ...(state.competitions || []).map(c => ({code:c.code, name:c.name}))];
+    trackerFilter.innerHTML = options.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('');
+    trackerFilter.value = options.some(c => c.code === selected) ? selected : 'ALL';
+  }
+  const allEvaluated = state.userPredictions.map(evaluateUserPrediction);
+  const evaluated = trackerFilter && trackerFilter.value !== 'ALL'
+    ? allEvaluated.filter(item => String(item.competition || '') === trackerFilter.value)
+    : allEvaluated;
   const finished = evaluated.filter(item => item.status === 'FINISHED');
   const correctOutcome = finished.filter(item => item.correctOutcome).length;
   const exactScore = finished.filter(item => item.exactScore).length;
@@ -815,7 +825,7 @@ function renderPrediction(data, home, away) {
   $('predictionResult').innerHTML = `<div class="prediction-title"><h3>${esc(homeName)} <span style="color:#9aa69d">vs</span> ${esc(awayName)}</h3><span>${esc(data.sampleSize.home)} & ${esc(data.sampleSize.away)} recent games</span></div><div class="probability-list">${rows.map(([label,val,cls]) => {
     const percent = Math.max(0, Math.min(100, val * 100));
     return `<div class="prob-row"><span>${label}</span><div class="prob-track"><div class="prob-fill ${cls}" style="width:${percent}%; background:${valueToPremiumBar(percent)}"></div></div><b>${Math.round(val * 100)}%</b></div>`;
-  }).join('')}</div><div class="prediction-meta"><div class="metric"><small>MOST LIKELY SCORE</small><b>${data.mostLikelyScore.home} – ${data.mostLikelyScore.away}</b></div><div class="metric"><small>EXPECTED GOALS · ${esc(homeName)}</small><b>${data.expectedGoals.home}</b></div><div class="metric"><small>EXPECTED GOALS · ${esc(awayName)}</small><b>${data.expectedGoals.away}</b></div></div>
+  }).join('')}</div><div class="prediction-meta"><div class="metric"><small>SCORELINE REFERENCE · LOWER CONFIDENCE</small><b>${data.mostLikelyScore.home} – ${data.mostLikelyScore.away}</b></div><div class="metric"><small>EXPECTED GOALS · ${esc(homeName)}</small><b>${data.expectedGoals.home}</b></div><div class="metric"><small>EXPECTED GOALS · ${esc(awayName)}</small><b>${data.expectedGoals.away}</b></div></div>
   <section class="explain-panel" aria-label="Prediction explanation"><div class="explain-heading"><span class="eyebrow">MODEL EXPLAINED</span><h4>Why Predi leans toward ${esc(lean)}</h4><p>These are the actual inputs used for this estimate—not a guarantee of the result.</p></div>
     <div class="explain-grid">
       <article class="explain-card"><span class="explain-icon">↗</span><h5>Recent form</h5><div class="explain-team-row"><span>${esc(homeName)}</span><strong>${esc(homeRecord)}</strong></div><div class="explain-team-row"><span>${esc(awayName)}</span><strong>${esc(awayRecord)}</strong></div><p>The model uses up to ${Number(data.explanation?.sampleWindow || 10)} completed matches per club.</p></article>
@@ -928,6 +938,7 @@ $('predictionForm').addEventListener('submit',submitPrediction);
 $('savePredictionBtn').addEventListener('click', saveUserPrediction);
 $('h2hForm').addEventListener('submit',searchHeadToHead);
 if ($('playerTeam')) $('playerTeam').addEventListener('change',renderPlayers);
+if ($('trackerCompetitionFilter')) $('trackerCompetitionFilter').addEventListener('change',renderUserPredictionTracker);
 $('refreshBtn').addEventListener('click',()=>{notice('Refreshing data…');loadCompetition();});
 document.querySelectorAll('[data-match-filter]').forEach(btn=>btn.addEventListener('click',()=>{state.filter=btn.dataset.matchFilter;document.querySelectorAll('[data-match-filter]').forEach(b=>b.classList.toggle('active',b===btn));renderFixtures();}));
 document.querySelectorAll('[data-top-player-filter]').forEach(btn=>btn.addEventListener('click',()=>{state.topPlayerFilter=btn.dataset.topPlayerFilter;document.querySelectorAll('[data-top-player-filter]').forEach(b=>b.classList.toggle('active',b===btn));renderTopScorers();}));
